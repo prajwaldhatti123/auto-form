@@ -1,0 +1,45 @@
+# Dependencies
+node_modules/
+.pnpm-store/
+.venv/
+
+# Python
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ruff_cache/
+*.egg-info/
+
+# Build output
+dist/
+build/
+out/
+.output/
+.wxt/
+*.zip
+
+# Environment / secrets
+.env
+.env.*
+!.env.example
+
+# Logs
+*.log
+npm-debug.log*
+
+# OS / editor
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+
+# Test / coverage
+coverage/
+playwright-report/
+test-results/
+
+# Dev server logs
+.dev-logs/
+
+# Local app data (SQLite DB + uploads)
+app/data/

@@ -1,0 +1,165 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Auto Form</title>
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%232457e6'/%3E%3Cpath d='M18 34l9 9 19-22' fill='none' stroke='white' stroke-width='7' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E" />
+    <style>
+      :root {
+        color-scheme: light;
+        --bg: #f6f8fc;
+        --panel: #ffffff;
+        --ink: #182033;
+        --muted: #5c6880;
+        --line: #dfe5f0;
+        --accent: #2457e6;
+        --accent-ink: #ffffff;
+        --code-bg: #eef2f9;
+      }
+
+      * {
+        box-sizing: border-box;
+      }
+
+      body {
+        margin: 0;
+        background: radial-gradient(circle at top left, #e8efff, var(--bg) 45%);
+        color: var(--ink);
+        font-family: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+        line-height: 1.55;
+      }
+
+      main {
+        max-width: 760px;
+        margin: 0 auto;
+        padding: 56px 24px;
+      }
+
+      .eyebrow {
+        margin: 0 0 8px;
+        color: var(--accent);
+        font-size: 12px;
+        font-weight: 700;
+        letter-spacing: 0.12em;
+        text-transform: uppercase;
+      }
+
+      h1 {
+        margin: 0;
+        font-size: clamp(36px, 6vw, 56px);
+        letter-spacing: -0.03em;
+      }
+
+      .lead {
+        max-width: 560px;
+        margin: 12px 0 24px;
+        color: var(--muted);
+        font-size: 18px;
+      }
+
+      .actions {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 12px;
+      }
+
+      .button {
+        display: inline-block;
+        padding: 10px 16px;
+        border-radius: 10px;
+        background: var(--accent);
+        color: var(--accent-ink);
+        font-weight: 600;
+        text-decoration: none;
+      }
+
+      .button.secondary {
+        border: 1px solid var(--line);
+        background: var(--panel);
+        color: var(--ink);
+      }
+
+      section {
+        margin-top: 36px;
+        padding: 24px;
+        border: 1px solid var(--line);
+        border-radius: 16px;
+        background: var(--panel);
+      }
+
+      h2 {
+        margin: 0 0 12px;
+        font-size: 20px;
+      }
+
+      ol {
+        margin: 0 0 12px;
+        padding-left: 20px;
+      }
+
+      li + li {
+        margin-top: 6px;
+      }
+
+      code {
+        padding: 2px 6px;
+        border-radius: 6px;
+        background: var(--code-bg);
+        font-size: 0.9em;
+      }
+
+      .muted {
+        margin: 0;
+        color: var(--muted);
+      }
+
+      a {
+        color: var(--accent);
+      }
+
+      footer {
+        display: flex;
+        flex-wrap: wrap;
+        justify-content: space-between;
+        gap: 16px;
+        margin-top: 24px;
+        color: var(--muted);
+        font-size: 13px;
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <p class="eyebrow">Open-source form filling companion</p>
+      <h1>Auto Form</h1>
+      <p class="lead">
+        Connect the Auto Form browser extension to this app and let it fill forms for you.
+      </p>
+      <div class="actions">
+        <a class="button" href="/demo">Open the demo form</a>
+        <a class="button secondary" href="/docs">API docs</a>
+      </div>
+
+      <section>
+        <h2>Try it</h2>
+        <ol>
+          <li>Load the extension in Chrome from <code>extension/.output/chrome-mv3</code>.</li>
+          <li>Open the <a href="/demo">demo form</a>.</li>
+          <li>Click the Auto Form icon, then <strong>Scan &amp; fill this page</strong>.</li>
+        </ol>
+        <p class="muted">
+          First version: hardcoded sample values, no accounts, no auth, no database yet.
+        </p>
+      </section>
+
+      <footer>
+        <span>App URL for the extension: <code id="origin"></code></span>
+        <a href="/api/v1/health">Health check</a>
+      </footer>
+    </main>
+    <script>
+      document.getElementById("origin").textContent = window.location.origin;
+    </script>
+  </body>
+</html>

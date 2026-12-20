@@ -1,0 +1,247 @@
+# Data model
+
+Auto Form stores workspace state in SQLite and uploaded files on the local filesystem. The default data directory is `app/data/`; set `AUTO_FORM_DATA_DIR` to relocate it.
+
+```
+app/data/
+├── auto_form.db      SQLite database
+└── uploads/          uploaded files stored under generated names
+```
+
+SQLite tables: `profile_fields`, `categories`, `category_fields`, `data_sources`, `activity_events`.
+
+## Profile fields (common)
+
+`profile_fields` holds the common fields used for every form. Built-in keys are fixed; users edit their values from the Profile page.
+
+| Column | Meaning |
+| --- | --- |
+| `key` | Stable identifier used by matching and fill responses. |
+| `label` | Human-readable label shown in the Profile UI. |
+| `category` | Profile grouping shown in the UI: `Identity`, `Contact`, `Work`, `Address`. |
+| `value` | String value filled into matching form fields. |
+| `type` | Field type (see below). |
+| `source_id` | Legacy optional link column; category fields hold document links. |
+| `is_custom` | Legacy column kept for migration compatibility; common fields are `0`, and legacy custom rows are moved to a category on startup. |
+| `sort_order` | Display order. |
+| `updated_at` | Last update timestamp (UTC ISO-8601). |
+
+### Field types
+
+Types are explicit metadata on every profile and category field. They are returned in API responses and forwarded in fill suggestions so API clients and the extension do not have to treat every value as an untyped string.
+
+| Type | Meaning | Suggested HTML input | Example value |
+| --- | --- | --- | --- |
+| `text` | Single-line text | `type="text"` | `Ada Lovelace` |
+| `email` | Email address | `type="email"` | `ada@example.com` |
+| `phone` | Phone number | `type="tel"` | `+44 20 7946 0958` |
+| `url` | HTTP(S) URL | `type="url"` | `https://example.com/ada` |
+| `long_text` | Multi-line text | `<textarea>` | Cover letter text |
+| `number` | Numeric value stored as a string | `type="number"` | `42` |
+| `date` | Calendar date, expected as `YYYY-MM-DD` | `type="date"` | `1990-05-12` |
+
+Values are stored as strings for flexible display and form filling; the type describes how the value is meant to be used. Types are currently metadata for clients (the extension can read `fieldType` from each fill suggestion); server-side format validation is not enforced yet. The extension scans `text`, `email`, `tel`, `url`, `number`, and `date` inputs plus textareas and selects.
+
+### Built-in common fields
+
+Seeded once on first run with the demo profile. Their value can be edited from the Profile page; labels, categories, and types are fixed.
+
+| Key | Label | Category | Type |
+| --- | --- | --- | --- |
+| `full_name` | Full name | Identity | `text` |
+| `first_name` | First name | Identity | `text` |
+| `last_name` | Last name | Identity | `text` |
+| `email` | Email | Contact | `email` |
+| `phone` | Phone | Contact | `phone` |
+| `website` | Website | Contact | `url` |
+| `company` | Company | Work | `text` |
+| `role` | Role | Work | `text` |
+| `message` | Default message | Work | `long_text` |
+| `address` | Street address | Address | `text` |
+| `city` | City | Address | `text` |
+| `postal_code` | Postal code | Address | `text` |
+| `country` | Country | Address | `text` |
+
+## Categories and category fields
+
+Categories hold purpose-specific fields separate from the common profile. Examples: Job application, Visa application, Tax filing. Users can create any number of categories.
+
+### `categories`
+
+| Column | Meaning |
+| --- | --- |
+| `id` | Category identifier (UUID hex). |
+| `name` | Display name, unique case-insensitively. |
+| `description` | Optional description (max 240 characters). |
+| `sort_order` | Display order. |
+| `created_at`, `updated_at` | Timestamps. |
+
+### `category_fields`
+
+| Column | Meaning |
+| --- | --- |
+| `category_id` | Owning category id. |
+| `key` | Field key within the category. Generated from the label as a slug (`Visa type` → `visa_type`), with a numeric suffix on collisions within the same category. |
+| `label` | Human-readable label. Category fields match scanned form labels using this value. |
+| `value` | String value filled into matching form fields. |
+| `type` | Field type (`text`, `email`, `phone`, `url`, `long_text`, `number`, `date`). |
+| `source_id` | Optional reference to `data_sources.id`. Cleared automatically when the source is deleted. |
+| `sort_order` | Display order within the category. |
+| `updated_at` | Last update timestamp. |
+
+The primary key is the composite `(category_id, key)`.
+
+### Category API operations
+
+- `GET /api/v1/categories` lists category summaries with `field_count`.
+- `POST /api/v1/categories` creates a category with `name` and optional `description`.
+- `GET /api/v1/categories/{id}` returns the category with its ordered `fields`.
+- `PATCH /api/v1/categories/{id}` updates `name` and/or `description`.
+- `DELETE /api/v1/categories/{id}` deletes the category and all its fields (activity metadata records `field_count`).
+- `POST /api/v1/categories/{id}/fields` creates a field with `label`, `value`, `type`, and optional `source_id`.
+- `PATCH /api/v1/categories/{id}/fields/{key}` updates `label`, `value`, `type`, and/or `source_id` (send `"source_id": null` to clear the link).
+- `DELETE /api/v1/categories/{id}/fields/{key}` removes a field and returns the updated category.
+
+## Data sources and links
+
+`data_sources` records uploaded files. Files are stored under `app/data/uploads/<uuid><extension>`; only metadata and an extracted preview live in SQLite.
+
+| Column | Meaning |
+| --- | --- |
+| `id` | Source identifier |
+| `name` | Display name (optional upload field or derived from filename) |
+| `original_filename` | Original filename for download and display |
+| `stored_filename` | Generated filename inside `uploads/` |
+| `extension` | Lowercase extension such as `.pdf` |
+| `kind` | Classified as `resume`, `document`, `dataset`, or `note` |
+| `content_type` | MIME type |
+| `size_bytes` | File size |
+| `status` | `ready` for successfully stored sources |
+| `preview_text` | First 4,000 characters of extracted text |
+| `char_count` | Full extracted character count |
+| `created_at`, `updated_at` | Timestamps |
+
+Accepted extensions: `.txt`, `.md`, `.csv`, `.json`, `.pdf`, `.docx`. Maximum size is 10 MB. Kinds are inferred: filenames containing `resume`, `cv`, or `curriculum vitae` become `resume`; PDF/DOCX are `document`; CSV/JSON are `dataset`; TXT/MD are `note`.
+
+### Linking a category field to a document
+
+`category_fields.source_id` is a nullable reference to `data_sources.id`.
+
+- `GET /api/v1/categories/{id}` returns each field with `source_id`, `source_name`, and `source_kind` (joined from the linked source).
+- `GET /api/v1/data-sources/{id}` includes `linked_fields` with the labels of category fields pointing at that source.
+- `DELETE /api/v1/data-sources/{id}` clears `source_id` on linked category fields before removing the source and records how many fields were unlinked in activity metadata.
+- The link is a reference: it does not copy or inject the document's text into the field value. The field's own `value` is what gets filled.
+
+## Fill matching
+
+`POST /api/v1/fill` receives field descriptors scanned by the extension, plus an optional `categoryId` (JSON alias `categoryId`, also accepted as `category_id`).
+
+Matching order for each scanned field:
+
+1. Normalize the scanned field's label, name, id, placeholder, aria-label, autocomplete, type, and select options into a lowercase, punctuation-free search string.
+2. **Category fields first (when a category is selected):** match the longest normalized category field label as a whole phrase in that search string. Only fields with a non-empty value are considered. Category fields therefore override common profile fields when labels collide (for example a category field labeled `Company` overrides the common `company` value).
+3. **Built-in rules for common fields:** apply the keyword table in `app/auto_form/matching.py` (email, phone, company, first/last name, postal code, address, city, country, website, role, message, full name). Empty values are skipped.
+4. Unmatched fields return no suggestion and remain untouched in the page.
+
+When `categoryId` is omitted or `null`, only common profile fields are used. An unknown `categoryId` returns HTTP 404 and the fill is not performed.
+
+Each returned suggestion contains:
+
+| Field | Meaning |
+| --- | --- |
+| `id` | Scanned field id from the request |
+| `value` | Field value to write |
+| `matchedKey` | Matched field key (category field key or common profile key) |
+| `label` | Matched field label |
+| `fieldType` | Field type (`text`, `email`, `phone`, `url`, `long_text`, `number`, `date`) |
+| `sourceId` | Linked data source id, present only when the matched field is linked |
+
+Example request with a category:
+
+```json
+{
+  "url": "https://example.com/apply",
+  "title": "Apply",
+  "categoryId": "b2dd659775ef4057be430679b2bca92b",
+  "fields": [
+    {
+      "id": "af-0",
+      "tag": "input",
+      "type": "text",
+      "label": "Company"
+    },
+    {
+      "id": "af-1",
+      "tag": "input",
+      "type": "text",
+      "label": "GitHub handle"
+    }
+  ]
+}
+```
+
+Example response for a linked category field:
+
+```json
+{
+  "fills": [
+    {
+      "id": "af-0",
+      "value": "Category Co",
+      "matchedKey": "company",
+      "label": "Company",
+      "fieldType": "text"
+    },
+    {
+      "id": "af-1",
+      "value": "ada",
+      "matchedKey": "github_handle",
+      "label": "GitHub handle",
+      "fieldType": "text",
+      "sourceId": "f18a04fba92949509f179fac6e224917"
+    }
+  ]
+}
+```
+
+`sourceId` is omitted when the matched field has no linked document.
+
+## Activity events
+
+`activity_events` stores the workspace timeline. Metadata is a JSON object.
+
+| Column | Meaning |
+| --- | --- |
+| `id` | Event identifier |
+| `event_type` | Machine-readable type |
+| `title` | Display title |
+| `description` | Human-readable detail |
+| `metadata` | JSON object with event-specific fields |
+| `created_at` | Timestamp (UTC ISO-8601) |
+
+Event types:
+
+| Event type | Category filter | Logged when |
+| --- | --- | --- |
+| `workspace.initialized` | Workspace | First database initialization |
+| `source.uploaded` | Data sources | A file is uploaded and stored |
+| `source.deleted` | Data sources | A source is deleted (metadata includes `unlinked_fields`) |
+| `profile.updated` | Profile | Common profile values are saved through `PUT /api/v1/profile` |
+| `category.created` | Categories | A category is created |
+| `category.updated` | Categories | A category is renamed or its description changes |
+| `category.deleted` | Categories | A category is deleted (metadata includes `field_count`) |
+| `category.field.created` | Categories | A category field is created |
+| `category.field.updated` | Categories | A category field is updated |
+| `category.field.deleted` | Categories | A category field is deleted |
+| `fill.completed` | Form fills | A request is processed by `POST /api/v1/fill` (metadata includes `matched`, `total`, `category_id`, `category_name`) |
+
+`GET /api/v1/overview` stats include `data_sources`, `categories`, `profile_filled`, `profile_total`, `fill_requests`, and `activity_events`.
+
+## Schema migrations
+
+`init_db()` runs on backend startup and is idempotent.
+
+- New databases are created with all tables and seeded with the built-in common profile fields and an initial activity event.
+- Workspaces created before typed fields existed get missing `type`, `source_id`, and `is_custom` columns added to `profile_fields`, with built-in types backfilled.
+- Workspaces that still have legacy custom rows in `profile_fields` (`is_custom = 1`) are migrated on startup: a `General` category is created if needed and those fields are moved into `category_fields` with their values, types, ordering, and source links preserved before the legacy rows are removed.
+- `categories` and `category_fields` are created automatically on existing databases.
