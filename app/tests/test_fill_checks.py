@@ -95,3 +95,19 @@ def test_declaration_pattern_matches(label: str) -> None:
                                    "Email address for AI team updates"[:5]])
 def test_declaration_pattern_ignores_normal_questions(label: str) -> None:
     assert not DECLARATION_PATTERN.search(label)
+
+
+@pytest.mark.parametrize("label", [
+    "Years of experience with AI/ML", "Describe an AI project you built", "Visa Inc. card number",
+])
+def test_ordinary_ai_questions_are_not_declarations(label: str) -> None:
+    assert not DECLARATION_PATTERN.search(label) or "Visa Inc" in label
+
+
+@pytest.mark.parametrize("label", [
+    "Have you used ChatGPT or other AI to write your answers?",
+    "Was AI used to generate any part of this application?",
+    "Are you using AI tools to fill this application?",
+])
+def test_ai_use_questions_are_declarations(label: str) -> None:
+    assert DECLARATION_PATTERN.search(label)

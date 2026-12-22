@@ -22,7 +22,11 @@ BANNED_PHRASES = (
 # Questions whose answer is the applicant's own statement or consent. The AI never
 # answers these itself; only the user's standing answers fill them.
 DECLARATION_PATTERN = re.compile(
-    r"\b(ai|artificial intelligence|chat ?gpt|gpt|llm)\b"
+    # AI use while applying, not AI as a skill: "Did you use ChatGPT to write this?"
+    r"\b(use|used|using|help|helped|assist\w*|generat\w*|writ\w*|wrote|fill\w*|complet\w*)\b"
+    r"[^.?!]{0,60}\b(ai|artificial intelligence|chat ?gpt|gpt|llms?|copilot|gemini|claude)\b"
+    r"|\b(ai|artificial intelligence|chat ?gpt|gpt|llms?)\b[^.?!]{0,40}"
+    r"\b(used|help|helped|assist\w*|generat\w*|writ\w*|wrote|fill\w*|complet\w*)\b"
     r"|\bi (confirm|certify|declare|agree|consent|acknowledge|accept|understand)\b"
     r"|\b(criminal|convicted|conviction|offen[cs]e)\b"
     r"|\bsponsor(ship)?\b|\bvisa\b"
