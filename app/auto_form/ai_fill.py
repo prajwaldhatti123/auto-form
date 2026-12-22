@@ -29,6 +29,7 @@ from .sensitive import HIDDEN, redact
 DECLARATION_REASON = "Answer this yourself, or save a standing answer for it."
 UNKNOWN_REASON = "Not in your brain."
 WRITING_FAILED_REASON = "The AI could not write this answer in time."
+WRONG_FORMAT_REASON = "Found a value, but not in the format this field needs."
 MIN_CALL_SECONDS = 2.0
 
 WRITING_RULES = """\
@@ -289,10 +290,16 @@ def run(client: SarvamClient, scope: Scope, user_id: str, request: FillRequest, 
         )
 
     def keep_plain_or(field: FieldDescriptor, reason: str) -> None:
-        if field.id in plain_by_id:
-            fills[field.id] = plain_by_id[field.id]
-        else:
+        plain_fill = plain_by_id.get(field.id)
+        if plain_fill is None:
             needs[field.id] = reason
+            return
+        # Plain matching copies values as saved; the form may want another format.
+        clean, _problem = check_value(field, plain_fill.value, "matched", [])
+        if clean is None:
+            needs[field.id] = WRONG_FORMAT_REASON
+        else:
+            fills[field.id] = plain_fill.model_copy(update={"value": clean})
 
     for field in ask:
         entry = entries.get(field.id) or {}

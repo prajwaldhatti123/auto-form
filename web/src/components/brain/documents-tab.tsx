@@ -434,7 +434,7 @@ export function DocumentsTab() {
         title="Delete document"
         description={
           deleteTarget
-            ? `"${deleteTarget.name}", its stored file and the facts read from it will be removed. Facts you edited are kept. This cannot be undone.`
+            ? `"${deleteTarget.name}", its stored file and the facts read from it will be removed. Facts you confirmed or edited are kept. This cannot be undone.`
             : ''
         }
         busy={deleting}

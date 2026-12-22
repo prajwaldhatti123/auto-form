@@ -3,7 +3,7 @@
   "info": {
     "title": "Auto Form",
     "description": "Companion web app for the Auto Form browser extension.",
-    "version": "0.2.0"
+    "version": "0.3.0"
   },
   "paths": {
     "/api/v1/brain/facts": {

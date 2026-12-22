@@ -325,3 +325,14 @@ def test_fill_activity_logs_ai_status(client) -> None:
 
     event = client.get("/api/v1/activity").json()["items"][0]
     assert event["metadata"]["ai_status"] == "unavailable"
+
+
+def test_plain_fallback_must_fit_the_field(client) -> None:
+    brain_db.create_fact(scope_of(client), label="Fixed pay", value="1550000 INR per year")
+    field = {"id": "fixed", "tag": "input", "type": "number", "label": "Fixed pay per month (INR)"}
+    sarvam.set_client(FakeSarvam([values({"id": "fixed", "kind": "unknown"})]))
+
+    body = fill(client, field)
+
+    assert "fixed" not in by_id(body)
+    assert body["needsYou"] == [{"id": "fixed", "reason": "Found a value, but not in the format this field needs."}]

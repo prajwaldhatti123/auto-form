@@ -1,6 +1,6 @@
 {
   "name": "auto-form-web",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "private": true,
   "description": "Companion React web app for the Auto Form browser extension",
   "type": "module",

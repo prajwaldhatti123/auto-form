@@ -15,7 +15,7 @@ def test_health() -> None:
     assert response.json() == {
         "status": "ok",
         "service": "auto-form-app",
-        "version": "0.2.0",
+        "version": "0.3.0",
     }
 
 

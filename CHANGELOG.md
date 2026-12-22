@@ -4,6 +4,28 @@ All notable changes to Auto Form are documented in this file.
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and this project adheres to [Semantic Versioning](https://semver.org/).
 
+## [0.3.0] - 2026-12-22
+
+### Added
+
+- **Brain.** Everything a workspace has saved is used for filling: profile, categories, documents, and facts found in them. Uploads are read in the background into keyword-searchable pieces and editable facts; scans and photos (new: JPG and PNG uploads) are read through Sarvam Document AI.
+- **AI form filling with Sarvam** (`sarvam-105b`), on whenever the server has `SARVAM_API_KEY`. One request from the extension; the server converts values (salary to LPA, currencies with today's rates), picks exact options, and writes answers to open questions fitted to the job description you paste, following plain writing rules (no stock phrases, no em dashes), with one rewrite pass. Falls back to plain matching if the AI fails or takes longer than `AUTO_FORM_AI_TIMEOUT_SECONDS` (default 90).
+- **Brain page** with Documents (reading status, Read again), Facts (To check / Confirmed, edit, reject, sensitive, Edit as JSON), Standing answers, Past answers and Writing notes. **Settings** page with AI status, monthly usage and estimated cost, and the training opt-out notice.
+- **Declarations** such as AI use, visa sponsorship and "I confirm…" are filled only from your standing answers, otherwise listed under *needs you*.
+- **Extension:** radio groups and checkboxes; reads length and number limits, patterns, help text and existing values; **More context** box (kept until cleared); waits up to two minutes; outlines AI values, written answers, answers to check and fields that need you; never overwrites a field you typed in while waiting; shows the last result when the popup is reopened; saves the final text of written answers when a form is submitted.
+- Test form: a job application section (AI-use radio, confirm checkbox, expected CTC in LPA, salary in USD, notice period, "Why do you want to join us?").
+- API: `/api/v1/brain/*` (facts, standing answers, past answers, writing notes, each with JSON editing), `/api/v1/ai/status`, `POST /api/v1/data-sources/{id}/read-again`, `POST /api/v1/fill/answers`. Fill requests take `context` and `pageHeading`; responses add `kind`, `confidence`, `needsReview`, `aiStatus`, `aiMessage`, `needsYou`, `company` and `role`.
+- `app/scripts/live_ai_check.py` runs the whole flow against Sarvam with sample documents.
+
+### Changed
+
+- **Data sources** became the Documents tab of the Brain page; `/data-sources` redirects there.
+- Plain matching also uses facts (rejected facts and stories are skipped), and never fills a field that already had a value.
+
+### Security
+
+- Facts marked sensitive (detected automatically for PAN, Aadhaar, passport, bank account, IFSC, card numbers and date of birth) are never sent to Sarvam at fill time, and the same patterns are masked in document excerpts and pasted context. The key stays on the server.
+
 ## [0.2.0] - 2026-12-21
 
 ### Added
