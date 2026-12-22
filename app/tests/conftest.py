@@ -30,3 +30,13 @@ def signed_in_client(username: str, *, demo_profile: bool = False):
         saved = client.put("/api/v1/profile", json={"values": DEFAULT_PROFILE_VALUES})
         assert saved.status_code == 200
     return client
+
+
+def _offline_rates() -> None:
+    """No test ever calls the real rate service."""
+    from auto_form import rates
+
+    rates.set_rate_fetcher(lambda codes: {})
+
+
+_offline_rates()
