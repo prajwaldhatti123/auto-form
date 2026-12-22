@@ -1,6 +1,7 @@
 import { browser } from 'wxt/browser';
 
 import type {
+  AnswersRequest,
   ApplyResult,
   FieldDescriptor,
   FieldFillResult,
@@ -10,7 +11,10 @@ import type {
   ScanResult,
 } from '../lib/contracts';
 
-const FIELD_SELECTOR = 'input, textarea, select';
+// Custom dropdowns (Greenhouse, Ashby, Workday...) are a typing box or a button with a list
+// that only appears when opened; they are read and filled by opening them.
+const FIELD_SELECTOR = 'input, textarea, select, [role="combobox"]:not(input), button[aria-haspopup="listbox"]';
+const MAX_OPTIONS = 200;
 const SUPPORTED_INPUT_TYPES = new Set(['text', 'email', 'tel', 'url', 'number', 'date', 'search']);
 const MAX_FIELDS = 100;
 const MAX_TEXT_LENGTH = 300;
@@ -19,7 +23,20 @@ type SingleField = HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement;
 type Entry =
   | { kind: 'single'; el: SingleField }
   | { kind: 'checkbox'; el: HTMLInputElement }
-  | { kind: 'radio'; els: HTMLInputElement[]; labels: string[] };
+  | { kind: 'radio'; els: HTMLInputElement[]; labels: string[] }
+  | { kind: 'combo'; el: HTMLElement; options: string[] };
+
+// Every field scanned on this page, kept across scans (keyed by element, since a rescan
+// reuses ids), so what the person typed or changed can be learned when the form is submitted.
+interface Tracked {
+  entry: Entry;
+  question: string;
+  filled: string | null;
+  written: boolean;
+  /** Listed under "needs you" after a fill. */
+  asked: boolean;
+  sent: string | null;
+}
 
 const MARK_STYLES = {
   ai: '2px solid #2457e6',
@@ -31,9 +48,7 @@ const MARK_STYLES = {
 let entries = new Map<string, Entry>();
 let scannedValues = new Map<string, string | null>();
 let nextFieldNumber = 0;
-// Written answers filled on this page, kept so the final text can be saved on submit.
-// Keyed by the element, not the scan id: a rescan reuses ids for different fields.
-let writtenFills = new Map<SingleField, { question: string; value: string; sent: string | null }>();
+let tracked = new Map<Element, Tracked>();
 const PLACEHOLDER_OPTION = /^(|-+.*|select\b.*|choose\b.*|pick\b.*|please\b.*|none selected)$/i;
 let lastMeta: { company: string | null; role: string | null } = { company: null, role: null };
 
@@ -82,7 +97,7 @@ function textOfIds(ids: string | null): string | null {
   );
 }
 
-function getLabel(el: HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement): string | null {
+function getLabel(el: HTMLElement & { labels?: NodeListOf<HTMLLabelElement> | null }): string | null {
   const firstLabel = el.labels?.[0];
   if (firstLabel) {
     const text = textWithoutControls(firstLabel);
@@ -151,7 +166,188 @@ function radioLabel(radio: HTMLInputElement): string {
   return getLabel(radio) ?? cleanText(radio.value) ?? '';
 }
 
+const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
+
+function primaryOf(entry: Entry): HTMLElement {
+  return entry.kind === 'radio' ? (entry.els[0] as HTMLElement) : entry.el;
+}
+
+function isComboInput(el: Element): el is HTMLInputElement {
+  return (
+    el instanceof HTMLInputElement &&
+    (el.getAttribute('role') === 'combobox' ||
+      el.getAttribute('aria-autocomplete') === 'list' ||
+      Boolean(el.closest('[role="combobox"]')))
+  );
+}
+
+function comboInput(el: HTMLElement): HTMLInputElement | null {
+  return el instanceof HTMLInputElement ? el : null;
+}
+
+function comboControl(el: HTMLElement): HTMLElement {
+  if (!(el instanceof HTMLInputElement)) {
+    return el;
+  }
+  let node: HTMLElement | null = el.parentElement;
+  for (let depth = 0; node && depth < 5; depth += 1) {
+    if (/control/i.test(node.className) || node.getAttribute('role') === 'combobox') {
+      return node;
+    }
+    node = node.parentElement;
+  }
+  return el.parentElement?.parentElement ?? el;
+}
+
+function shown(el: Element): boolean {
+  const rect = el.getBoundingClientRect();
+  return rect.width > 0 && rect.height > 0;
+}
+
+function listedOptions(el: HTMLElement, before: Set<Element>): HTMLElement[] {
+  const ids = `${el.getAttribute('aria-controls') ?? ''} ${el.getAttribute('aria-owns') ?? ''}`
+    .split(/\s+/)
+    .filter(Boolean);
+  for (const id of ids) {
+    const box = document.getElementById(id);
+    const found = box ? Array.from(box.querySelectorAll<HTMLElement>('[role="option"]')).filter(shown) : [];
+    if (found.length) {
+      return found;
+    }
+  }
+  return Array.from(document.querySelectorAll<HTMLElement>('[role="option"]')).filter(
+    (option) => !before.has(option) && shown(option),
+  );
+}
+
+async function waitForOptions(el: HTMLElement, before: Set<Element>, timeout: number): Promise<HTMLElement[]> {
+  const end = Date.now() + timeout;
+  while (Date.now() < end) {
+    if (listedOptions(el, before).length) {
+      await sleep(60); // let the list finish rendering
+      return listedOptions(el, before);
+    }
+    await sleep(40);
+  }
+  return [];
+}
+
+function key(target: HTMLElement, name: string, code: number): void {
+  target.dispatchEvent(
+    new KeyboardEvent('keydown', { key: name, code: name, keyCode: code, which: code, bubbles: true, cancelable: true }),
+  );
+}
+
+async function openCombo(el: HTMLElement): Promise<HTMLElement[]> {
+  const before = new Set(document.querySelectorAll('[role="option"]'));
+  const input = comboInput(el);
+  if (input) {
+    input.focus();
+    key(input, 'ArrowDown', 40);
+  } else {
+    el.click();
+  }
+  let options = await waitForOptions(el, before, 500);
+  if (!options.length && input) {
+    comboControl(el).dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true, button: 0 }));
+    options = await waitForOptions(el, before, 500);
+  }
+  return options;
+}
+
+function closeCombo(el: HTMLElement): void {
+  const target = comboInput(el) ?? el;
+  key(target, 'Escape', 27);
+  target.blur();
+}
+
+function comboDisplay(el: HTMLElement): string | null {
+  const control = comboControl(el);
+  const single = control.querySelector('[class*="singleValue" i], [class*="single-value" i]');
+  if (single) {
+    return cleanText(single.textContent);
+  }
+  const multi = Array.from(
+    control.querySelectorAll('[class*="multiValue__label" i], [class*="multi-value__label" i]'),
+  )
+    .map((node) => cleanText(node.textContent))
+    .filter(Boolean);
+  if (multi.length) {
+    return multi.join(', ');
+  }
+  const clone = control.cloneNode(true) as HTMLElement;
+  clone
+    .querySelectorAll(
+      'input, textarea, select, svg, [role="listbox"], [role="option"], [class*="menu" i], [class*="placeholder" i], [aria-live], [class*="a11y" i], .sr-only',
+    )
+    .forEach((node) => node.remove());
+  const text = cleanText(clone.textContent);
+  if (text && !PLACEHOLDER_OPTION.test(text)) {
+    return text;
+  }
+  const input = comboInput(el);
+  return input ? cleanText(input.value) : null;
+}
+
+async function readComboOptions(el: HTMLElement): Promise<string[]> {
+  const options = await openCombo(el);
+  const texts = options.map((option) => cleanText(option.textContent) ?? '').filter(Boolean);
+  closeCombo(el);
+  await sleep(30);
+  return Array.from(new Set(texts)).slice(0, MAX_OPTIONS);
+}
+
+function chooseOption(options: HTMLElement[], value: string): HTMLElement | null {
+  const wanted = value.trim().toLowerCase();
+  const texts = options.map((option) => (cleanText(option.textContent) ?? '').toLowerCase());
+  const exact = texts.findIndex((text) => text === wanted);
+  if (exact >= 0) {
+    return options[exact] ?? null;
+  }
+  // "Pune" picks "Pune, Maharashtra, India" in a search list, nothing looser.
+  const starts = texts.findIndex((text) => text.startsWith(`${wanted},`) || text.startsWith(`${wanted} (`));
+  return starts >= 0 ? (options[starts] ?? null) : null;
+}
+
+async function fillCombo(el: HTMLElement, value: string): Promise<FieldFillResult['status']> {
+  let options = await openCombo(el);
+  let match = chooseOption(options, value);
+  const input = comboInput(el);
+  if (!match && input) {
+    // Lists that search as you type: type the value, then pick from what comes back.
+    setNativeValue(input, value);
+    input.dispatchEvent(new Event('input', { bubbles: true, composed: true }));
+    options = await waitForOptions(el, new Set(), 2000);
+    match = chooseOption(options, value);
+  }
+  if (!match) {
+    if (input) {
+      setNativeValue(input, '');
+      input.dispatchEvent(new Event('input', { bubbles: true, composed: true }));
+    }
+    closeCombo(el);
+    return 'failed';
+  }
+  match.scrollIntoView({ block: 'nearest' });
+  match.dispatchEvent(new MouseEvent('mouseover', { bubbles: true }));
+  match.click();
+  await sleep(100);
+  (input ?? el).blur();
+  const now = comboDisplay(el)?.toLowerCase() ?? '';
+  return now.includes(value.trim().toLowerCase()) ? 'filled' : 'failed';
+}
+
+function fullValueOf(entry: Entry): string | null {
+  if (entry.kind === 'single' && !(entry.el instanceof HTMLSelectElement)) {
+    return entry.el.value.trim() || null;
+  }
+  return currentValueOf(entry);
+}
+
 function currentValueOf(entry: Entry): string | null {
+  if (entry.kind === 'combo') {
+    return comboDisplay(entry.el);
+  }
   if (entry.kind === 'radio') {
     const index = entry.els.findIndex((radio) => radio.checked);
     return entry.labels[index] ?? null;
@@ -210,7 +406,10 @@ function describeSingle(id: string, el: SingleField): FieldDescriptor {
   };
 }
 
-function scanFields(): ScanResult {
+async function scanFields(): Promise<ScanResult> {
+  const scrollX = window.scrollX;
+  const scrollY = window.scrollY;
+  const focused = document.activeElement;
   entries = new Map();
   scannedValues = new Map();
   nextFieldNumber = 0;
@@ -228,7 +427,34 @@ function scanFields(): ScanResult {
     let descriptor: FieldDescriptor | null = null;
     let entry: Entry | null = null;
 
-    if (el instanceof HTMLInputElement && el.type === 'radio') {
+    const isCombo =
+      isComboInput(el) ||
+      (!(el instanceof HTMLInputElement) &&
+        !(el instanceof HTMLTextAreaElement) &&
+        !(el instanceof HTMLSelectElement) &&
+        !el.querySelector('input, select, textarea'));
+
+    if (isCombo) {
+      const options = await readComboOptions(el);
+      entry = { kind: 'combo', el, options };
+      const input = comboInput(el);
+      descriptor = {
+        id,
+        // With options it is a dropdown and the value must be one of them.
+        tag: options.length ? 'select' : 'input',
+        type: options.length ? null : 'text',
+        name: el.getAttribute('name'),
+        inputId: el.id || null,
+        label: getLabel(el),
+        placeholder: cleanText(el.getAttribute('placeholder')),
+        ariaLabel: cleanText(el.getAttribute('aria-label')),
+        autocomplete: null,
+        required: el.getAttribute('aria-required') === 'true' || Boolean(input?.required),
+        options,
+        helpText: helpText(el),
+        currentValue: currentValueOf(entry),
+      };
+    } else if (el instanceof HTMLInputElement && el.type === 'radio') {
       const root: ParentNode = el.form ?? document;
       const groupKey = `${el.form ? 'f' : 'd'}:${el.name || id}`;
       if (seenRadioGroups.has(groupKey)) {
@@ -288,8 +514,23 @@ function scanFields(): ScanResult {
       entries.set(id, entry);
       scannedValues.set(id, descriptor.currentValue ?? null);
       descriptors.push(descriptor);
+      const keyEl = primaryOf(entry);
+      const before = tracked.get(keyEl);
+      tracked.set(keyEl, {
+        entry,
+        question: descriptor.label ?? descriptor.ariaLabel ?? descriptor.placeholder ?? '',
+        filled: before?.filled ?? null,
+        written: before?.written ?? false,
+        asked: before?.asked ?? false,
+        sent: before?.sent ?? null,
+      });
     }
   }
+
+  if (focused instanceof HTMLElement) {
+    focused.focus({ preventScroll: true });
+  }
+  window.scrollTo(scrollX, scrollY);
 
   const heading = Array.from(document.querySelectorAll('h1')).find((h) => isVisible(h as HTMLElement));
   return {
@@ -343,7 +584,10 @@ function fillSingle(el: SingleField, value: string): FieldFillResult['status'] {
   return el.value === value ? 'filled' : 'failed';
 }
 
-function fillEntry(entry: Entry, value: string): FieldFillResult['status'] {
+async function fillEntry(entry: Entry, value: string): Promise<FieldFillResult['status']> {
+  if (entry.kind === 'combo') {
+    return fillCombo(entry.el, value);
+  }
   if (entry.kind === 'radio') {
     const wanted = value.trim().toLowerCase();
     const radio = entry.els[entry.labels.findIndex((label) => label.toLowerCase() === wanted)];
@@ -367,6 +611,9 @@ function markTargets(entry: Entry): HTMLElement[] {
   if (entry.kind === 'radio') {
     const container = entry.els[0]?.closest('fieldset') ?? commonParent(entry.els);
     return container instanceof HTMLElement ? [container] : entry.els;
+  }
+  if (entry.kind === 'combo') {
+    return [comboControl(entry.el)];
   }
   return [entry.el];
 }
@@ -407,14 +654,14 @@ function questionOf(id: string): string {
   if (entry.kind === 'radio') {
     return radioQuestion(entry.els) ?? id;
   }
-  return getLabel(entry.el) ?? cleanText(entry.el.getAttribute('placeholder')) ?? id;
+  return getLabel(entry.el) ?? cleanText(entry.el.getAttribute('aria-label') ?? entry.el.getAttribute('placeholder')) ?? id;
 }
 
-function applyFills(
+async function applyFills(
   fills: FillSuggestion[],
   needsYou: NeedsYou[],
   meta: { company: string | null; role: string | null },
-): ApplyResult {
+): Promise<ApplyResult> {
   const results: FieldFillResult[] = [];
   let filled = 0;
   let skipped = 0;
@@ -435,21 +682,25 @@ function applyFills(
       skipped += 1;
       continue;
     }
-    if (entry.kind !== 'radio' && (entry.el.disabled || ('readOnly' in entry.el && entry.el.readOnly))) {
+    const lockedEl = entry.kind === 'radio' ? null : (entry.el as HTMLInputElement);
+    if (lockedEl && (lockedEl.disabled || lockedEl.readOnly)) {
       results.push({ id: fill.id, status: 'unsupported', value: fill.value, message: 'Field is disabled or read-only.' });
       skipped += 1;
       continue;
     }
 
-    const status = fillEntry(entry, fill.value);
+    const status = await fillEntry(entry, fill.value);
     if (status === 'filled') {
       filled += 1;
       const style = styleFor(fill);
       if (style) {
         mark(entry, style);
       }
-      if (fill.kind === 'written' && entry.kind === 'single') {
-        writtenFills.set(entry.el, { question: questionOf(fill.id), value: fill.value, sent: null });
+      const record = tracked.get(primaryOf(entry));
+      if (record) {
+        record.filled = fullValueOf(entry);
+        record.written = fill.kind === 'written';
+        record.question = questionOf(fill.id);
       }
     } else {
       skipped += 1;
@@ -465,40 +716,64 @@ function applyFills(
   for (const item of needsYou) {
     const entry = entries.get(item.id);
     if (entry) {
+      const record = tracked.get(primaryOf(entry));
+      if (record) {
+        record.asked = true;
+      }
       mark(entry, MARK_STYLES.needs);
     }
   }
   return { results, filled, skipped };
 }
 
-function saveWrittenAnswers(form: HTMLFormElement | null): void {
-  if (writtenFills.size === 0) {
+function saveAnswers(form: HTMLFormElement | null): void {
+  // Only the form being submitted: a header search box submitting must not save the application.
+  const inScope = (el: HTMLElement) => el.isConnected && (form ? form.contains(el) : !el.closest('form'));
+  const records = Array.from(tracked.values()).filter((record) => inScope(primaryOf(record.entry)));
+  // Learn only from a form Auto Form worked on: a search box or newsletter form is not an application.
+  const filledHere = records.some((record) => record.filled !== null);
+  if (!filledHere && records.filter((record) => record.asked).length < 3) {
     return;
   }
-  // Only the form being submitted: a header search box submitting must not save the application.
-  const answers = Array.from(writtenFills.entries()).flatMap(([el, written]) => {
-    if (!el.isConnected || (form && !form.contains(el)) || (!form && el.form)) {
-      return [];
+  const answers: AnswersRequest['answers'] = [];
+  for (const record of records) {
+    const el = primaryOf(record.entry);
+    if (!record.question || el.matches('input[type="search"], [role="searchbox"]')) {
+      continue;
     }
-    const answer = el.value.trim();
-    if (!answer || answer === written.sent) {
-      return [];
+    const answer = fullValueOf(record.entry);
+    if (!answer || answer === record.sent) {
+      continue;
     }
-    // Not cleared: if the page's validation stops this submit, the next one saves the final text,
-    // and the server keeps one answer per page and question.
-    written.sent = answer;
-    return [{ question: written.question, answer, edited: answer !== written.value.trim() }];
-  });
+    if (record.written) {
+      answers.push({ question: record.question, answer, edited: answer !== (record.filled ?? ''), source: 'written' });
+    } else if (answer !== record.filled) {
+      // The person answered this themselves, or corrected what was filled: learn it.
+      // Long free text is kept as an example for writing, not reused word for word.
+      const long = record.entry.kind === 'single' && (record.entry.el instanceof HTMLTextAreaElement || answer.length > 200);
+      answers.push({
+        question: record.question,
+        answer,
+        edited: record.filled !== null,
+        source: long ? 'written' : 'typed',
+      });
+    } else {
+      continue;
+    }
+    // Not cleared: if the page's validation stops this submit, the next one saves the final
+    // text, and the server keeps one answer per page and question.
+    record.sent = answer;
+  }
   if (answers.length === 0) {
     return;
   }
   void browser.runtime
     .sendMessage({
       type: 'AUTO_FORM_SAVE_ANSWERS',
-      payload: { url: window.location.href, company: lastMeta.company, role: lastMeta.role, answers },
+      payload: { url: window.location.href, company: lastMeta.company, role: lastMeta.role, answers: answers.slice(0, 60) },
     } satisfies RuntimeMessage)
     .catch(() => {
-      // Saving past answers is best effort; the form submits either way.
+      // Saving answers is best effort; the form submits either way.
     });
 }
 
@@ -515,7 +790,7 @@ export default defineContentScript({
 
     document.addEventListener(
       'submit',
-      (event) => saveWrittenAnswers(event.target instanceof HTMLFormElement ? event.target : null),
+      (event) => saveAnswers(event.target instanceof HTMLFormElement ? event.target : null),
       true,
     );
     // Many apply buttons send the form from script, with no submit event.
@@ -529,7 +804,7 @@ export default defineContentScript({
         }
         const text = (button.textContent || (button as HTMLInputElement).value || '').trim();
         if (/\b(submit|apply|send)\b/i.test(text)) {
-          saveWrittenAnswers(button.closest('form'));
+          saveAnswers(button.closest('form'));
         }
       },
       true,
@@ -537,12 +812,14 @@ export default defineContentScript({
 
     browser.runtime.onMessage.addListener((message: RuntimeMessage, _sender, sendResponse) => {
       if (message?.type === 'AUTO_FORM_SCAN') {
-        sendResponse(scanFields());
-        return false;
+        void scanFields().then(sendResponse);
+        return true;
       }
       if (message?.type === 'AUTO_FORM_APPLY') {
-        sendResponse(applyFills(message.fills, message.needsYou ?? [], message.meta ?? { company: null, role: null }));
-        return false;
+        void applyFills(message.fills, message.needsYou ?? [], message.meta ?? { company: null, role: null }).then(
+          sendResponse,
+        );
+        return true;
       }
       return false;
     });

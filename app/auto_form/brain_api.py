@@ -170,7 +170,9 @@ def save_past_answers_json(scope: CurrentScope, user: CurrentUser, request: Json
             changed = before is None or before["answer"] != answer["answer"]
             merged.append({**(before or {}), **answer,
                            "edited_by_user": True if changed else before["edited_by_user"],
-                           "url": (before or {}).get("url", "")})
+                           "url": (before or {}).get("url", ""),
+                           # An answer added by hand is the user's own.
+                           "source": (before or {}).get("source", "typed")})
         brain_db.replace_past_answers(scope, user["id"], merged)
     return {"valid": True, "saved": not request.dry_run, "changes": changes}
 

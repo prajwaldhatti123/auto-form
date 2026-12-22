@@ -14,6 +14,7 @@ from datetime import datetime, timezone
 from typing import Any, Protocol
 
 from .db import Scope, _connect, now_iso
+from .sensitive import is_sensitive
 
 FACT_FIELDS = ("label", "value", "unit", "period", "kind", "source_id", "page", "confidence",
                "status", "sensitive")
@@ -386,9 +387,12 @@ def add_past_answers(scope: Scope, user_id: str, items: list[dict[str, Any]]) ->
     rows = [
         (uuid.uuid4().hex, scope.workspace_id, user_id, item.get("company"), item.get("role"),
          str(item["question"]).strip(), str(item["answer"]).strip(),
-         int(bool(item.get("edited_by_user"))), item.get("url") or "", now)
+         int(bool(item.get("edited_by_user"))), item.get("url") or "", now,
+         "typed" if item.get("source") == "typed" else "written")
         for item in items
         if str(item.get("answer") or "").strip() and str(item.get("question") or "").strip()
+        # ID numbers typed into a form are not kept: they belong in the profile, marked sensitive.
+        and not is_sensitive(str(item["question"]), str(item["answer"]))
     ]
     with _connect() as conn:
         # Submitting the same form again (or after a failed validation) replaces the earlier text.
@@ -399,8 +403,8 @@ def add_past_answers(scope: Scope, user_id: str, items: list[dict[str, Any]]) ->
         conn.executemany(
             """
             INSERT INTO past_answers (id, workspace_id, user_id, company, role, question, answer,
-                edited_by_user, url, created_at)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                edited_by_user, url, created_at, source)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
             rows,
         )

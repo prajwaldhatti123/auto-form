@@ -192,7 +192,8 @@ CREATE TABLE IF NOT EXISTS past_answers (
     answer TEXT NOT NULL,
     edited_by_user INTEGER NOT NULL DEFAULT 0,
     url TEXT NOT NULL DEFAULT '',
-    created_at TEXT NOT NULL
+    created_at TEXT NOT NULL,
+    source TEXT NOT NULL DEFAULT 'written'
 );
 CREATE INDEX IF NOT EXISTS past_answers_user ON past_answers (workspace_id, user_id);
 
@@ -443,6 +444,11 @@ def init_db() -> None:
                 conn.execute(
                     "UPDATE profile_fields SET type = ? WHERE key = ?", (field_type, key)
                 )
+
+        past_columns = {row["name"] for row in conn.execute("PRAGMA table_info(past_answers)").fetchall()}
+        if "source" not in past_columns:
+            # "written": the final text of an answer the AI wrote; "typed": the user's own answer.
+            conn.execute("ALTER TABLE past_answers ADD COLUMN source TEXT NOT NULL DEFAULT 'written'")
 
         legacy_custom = conn.execute(
             "SELECT * FROM profile_fields WHERE is_custom = 1 ORDER BY sort_order"

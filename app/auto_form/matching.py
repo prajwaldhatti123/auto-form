@@ -120,6 +120,7 @@ def brain_candidates(
     profile_fields: Sequence[Mapping[str, Any]],
     category_fields: Sequence[Mapping[str, Any]],
     facts: Sequence[Mapping[str, Any]],
+    typed_answers: Sequence[Mapping[str, Any]] = (),
 ) -> list[dict[str, Any]]:
     """Everything plain matching may use: profile, category fields and non-rejected facts.
 
@@ -149,6 +150,29 @@ def brain_candidates(
             "status": fact.get("status"),
             "unit": fact.get("unit"),
             "period": fact.get("period"),
+        })
+    # Answers the user typed into earlier forms, newest first; one per question.
+    seen_questions: set[str] = set()
+    for answer in typed_answers:
+        question = _normalize(str(answer["question"]))
+        if not question or question in seen_questions:
+            continue
+        seen_questions.add(question)
+        candidates.append({
+            "key": f"past:{answer['id']}",
+            "label": str(answer["question"]),
+            "category": "Past answers",
+            "type": "text",
+            "value": str(answer["answer"]),
+            "source_id": None,
+            "source_name": None,
+            "source_kind": None,
+            "is_custom": True,
+            "sensitive": is_sensitive(str(answer["question"]), str(answer["answer"])),
+            "fact_kind": "past",
+            "status": None,
+            "unit": None,
+            "period": None,
         })
     return candidates
 
@@ -180,7 +204,8 @@ def match_field(field: FieldDescriptor, profile: ProfileData = None) -> dict[str
     # Category fields first, then the user's own profile, and facts read from documents
     # last: an offer letter's "Email: hr@acme.com" must not beat the saved email.
     is_fact = lambda candidate: str(candidate["key"]).startswith("fact:")  # noqa: E731
-    match = by_label([c for c in fields if c["is_custom"] and not is_fact(c)])
+    is_past = lambda candidate: str(candidate["key"]).startswith("past:")  # noqa: E731
+    match = by_label([c for c in fields if c["is_custom"] and not is_fact(c) and not is_past(c)])
     if match:
         return match
 
@@ -193,7 +218,16 @@ def match_field(field: FieldDescriptor, profile: ProfileData = None) -> dict[str
                 break
 
     facts = [c for c in fields if is_fact(c)]
-    return by_label([c for c in facts if c.get("status") == "confirmed"]) or by_label(facts)
+    match = by_label([c for c in facts if c.get("status") == "confirmed"]) or by_label(facts)
+    if match:
+        return match
+    # Last: what the user typed for the very same question on an earlier form.
+    for candidate in fields:
+        if is_past(candidate) and _normalize(candidate["label"]) == _normalize(
+                field.label or field.aria_label or field.placeholder or ""):
+            if not field.options or candidate["value"] in field.options:
+                return candidate
+    return None
 
 
 def build_fill_response(request: FillRequest, profile: ProfileData = None) -> FillResponse:

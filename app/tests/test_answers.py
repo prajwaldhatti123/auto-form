@@ -44,7 +44,7 @@ def test_empty_answers_ignored() -> None:
 
 def test_too_many_answers_rejected() -> None:
     client = new_client()
-    many = [{"question": f"Q{i}", "answer": "a", "edited": False} for i in range(31)]
+    many = [{"question": f"Q{i}", "answer": "a", "edited": False} for i in range(61)]
 
     assert client.post("/api/v1/fill/answers", json=payload(*many)).status_code == 422
 

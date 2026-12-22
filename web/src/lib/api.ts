@@ -197,6 +197,8 @@ export type PastAnswer = {
   editedByUser: boolean;
   url: string;
   createdAt: string;
+  /** "typed": an answer you gave yourself; "written": the final text of an AI-written answer. */
+  source: 'typed' | 'written';
 };
 
 export type AIStatus = {

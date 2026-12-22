@@ -3860,6 +3860,15 @@
             "type": "boolean",
             "title": "Edited",
             "default": false
+          },
+          "source": {
+            "type": "string",
+            "enum": [
+              "written",
+              "typed"
+            ],
+            "title": "Source",
+            "default": "written"
           }
         },
         "type": "object",
@@ -3906,7 +3915,7 @@
               "$ref": "#/components/schemas/AnswerItem"
             },
             "type": "array",
-            "maxItems": 30,
+            "maxItems": 60,
             "title": "Answers"
           }
         },
@@ -5595,6 +5604,15 @@
           "createdAt": {
             "type": "string",
             "title": "Createdat"
+          },
+          "source": {
+            "type": "string",
+            "enum": [
+              "written",
+              "typed"
+            ],
+            "title": "Source",
+            "default": "written"
           }
         },
         "type": "object",

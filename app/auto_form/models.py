@@ -403,6 +403,7 @@ class PastAnswer(CamelModel):
     edited_by_user: bool
     url: str
     created_at: str
+    source: Literal["written", "typed"] = "written"
 
 
 class PastAnswerList(CamelModel):
@@ -434,13 +435,15 @@ class AnswerItem(BaseModel):
     question: str = Field(max_length=500)
     answer: str = Field(max_length=5000)
     edited: bool = False
+    # "written": final text of an AI-written answer; "typed": an answer the user gave themselves.
+    source: Literal["written", "typed"] = "written"
 
 
 class AnswersRequest(BaseModel):
     url: str = Field(default="", max_length=2000)
     company: str | None = Field(default=None, max_length=120)
     role: str | None = Field(default=None, max_length=120)
-    answers: list[AnswerItem] = Field(default_factory=list, max_length=30)
+    answers: list[AnswerItem] = Field(default_factory=list, max_length=60)
 
 
 class AnswersResponse(BaseModel):

@@ -75,8 +75,10 @@ Rules:
 - value is text. For dropdowns and radio groups it must be exactly one of the options. For \
 checkboxes it is "checked" or "unchecked".
 - used lists the ids of everything the value came from (profile:..., cat:..., fact:..., \
-piece:..., standing:..., context). fact and converted values must list at least one \
-profile, cat, fact or piece id.
+piece:..., past:..., standing:..., context). fact and converted values must list at least one \
+profile, cat, fact, piece or past id.
+- Known items with ids past:... are answers the applicant typed on earlier forms. Use one when \
+the field asks the same thing in other words; for options, map it to the matching option.
 - Facts with status "suggested" were read from documents by software and not yet checked by \
 the applicant; prefer confirmed facts when they disagree.
 - A field's "hint" is what simple keyword matching found; use it if it fits, replace it if \
@@ -165,7 +167,7 @@ def _field_type(field: FieldDescriptor) -> str:
 
 def _candidate_id(candidate: dict[str, Any]) -> str:
     key = str(candidate["key"])
-    if key.startswith("fact:"):
+    if key.startswith(("fact:", "past:")):
         return key
     return f"cat:{key}" if candidate.get("is_custom") else f"profile:{key}"
 
@@ -231,6 +233,28 @@ def hold_declarations(request: FillRequest, plain: FillResponse) -> FillResponse
     })
 
 
+def explain_declarations(request: FillRequest, response: FillResponse,
+                         typed: list[dict[str, Any]]) -> FillResponse:
+    """A declaration the user answered on an earlier form is still theirs to give each time,
+    but the reason says what they answered and how to make it automatic."""
+    earlier = {}
+    for answer in typed:  # newest first
+        earlier.setdefault(" ".join(str(answer["question"]).lower().split()), answer["answer"])
+    fields = {f.id: f for f in request.fields}
+    changed = False
+    needs = []
+    for item in response.needs_you:
+        field = fields.get(item.id)
+        before = earlier.get(" ".join(_question(field).lower().split())) if field else None
+        if item.reason == DECLARATION_REASON and before:
+            item = item.model_copy(update={"reason": (
+                f'You answered "{before[:80]}" before. Use "Always answer this way" in '
+                "Brain, Past answers, to fill it automatically.")})
+            changed = True
+        needs.append(item)
+    return response.model_copy(update={"needs_you": needs}) if changed else response
+
+
 def _values_reply_ok(reply: Any) -> bool:
     if not isinstance(reply, dict) or not isinstance(reply.get("fields"), list):
         return False
@@ -271,7 +295,8 @@ def run(client: SarvamClient, scope: Scope, user_id: str, request: FillRequest, 
          **({"status": c["status"]} if c.get("status") else {}),
          **({"unit": c["unit"]} if c.get("unit") not in (None, "none") else {}),
          **({"period": c["period"]} if c.get("period") not in (None, "none") else {}),
-         **({"kind": "story"} if c.get("fact_kind") == "story" else {})}
+         **({"kind": "story"} if c.get("fact_kind") == "story" else {}),
+         **({"kind": "the applicant's own answer on an earlier form"} if c.get("fact_kind") == "past" else {})}
         for c in candidates if not c.get("sensitive") and str(c["value"]).strip()
     ]
     known_ids = {item["id"] for item in known}

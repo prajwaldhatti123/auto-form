@@ -665,7 +665,8 @@ def fill(scope: CurrentScope, user: CurrentUser, request: FillRequest) -> FillRe
             {**field, "is_custom": True, "category": "Custom"} for field in category["fields"]
         ]
 
-    candidates = brain_candidates(profile_fields, category_fields, brain_db.list_facts(scope))
+    typed = [a for a in brain_db.list_past_answers(scope, user["id"]) if a.get("source") == "typed"]
+    candidates = brain_candidates(profile_fields, category_fields, brain_db.list_facts(scope), typed)
     response = ai_fill.hold_declarations(request, build_fill_response(request, candidates))
     client = get_client()
     if client is not None:
@@ -676,6 +677,7 @@ def fill(scope: CurrentScope, user: CurrentUser, request: FillRequest) -> FillRe
             logger.exception("AI fill failed")
             response = response.model_copy(update={"ai_status": "unavailable",
                                                    "ai_message": "The AI step failed."})
+    response = ai_fill.explain_declarations(request, response, typed)
     page_label = request.title.strip() or "a page"
     category_suffix = f' using "{category_name}"' if category_name else ""
     log_activity(
@@ -702,7 +704,7 @@ def save_fill_answers(scope: CurrentScope, user: CurrentUser, request: AnswersRe
     """The final text of written answers, sent by the extension when a form is submitted."""
     saved = brain_db.add_past_answers(scope, user["id"], [
         {"company": request.company, "role": request.role, "question": item.question,
-         "answer": item.answer, "edited_by_user": item.edited, "url": request.url}
+         "answer": item.answer, "edited_by_user": item.edited, "url": request.url, "source": item.source}
         for item in request.answers
     ])
     return {"saved": saved}

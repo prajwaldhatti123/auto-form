@@ -747,6 +747,12 @@ export interface components {
              * @default false
              */
             edited: boolean;
+            /**
+             * Source
+             * @default written
+             * @enum {string}
+             */
+            source: "written" | "typed";
         };
         /** AnswersRequest */
         AnswersRequest: {
@@ -1329,6 +1335,12 @@ export interface components {
             url: string;
             /** Createdat */
             createdAt: string;
+            /**
+             * Source
+             * @default written
+             * @enum {string}
+             */
+            source: "written" | "typed";
         };
         /** PastAnswerList */
         PastAnswerList: {

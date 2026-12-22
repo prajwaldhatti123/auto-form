@@ -38,7 +38,7 @@ DECLARATION_PATTERN = re.compile(
     re.IGNORECASE,
 )
 
-SOURCE_PREFIXES = ("profile:", "cat:", "fact:", "piece:")
+SOURCE_PREFIXES = ("profile:", "cat:", "fact:", "piece:", "past:")
 HIDDEN_MARK = "[hidden]"
 DATE_TYPES = {"date", "datetime-local", "month", "week", "time"}
 _YES_NO = re.compile(r"\s*(yes|no)\b", re.IGNORECASE)

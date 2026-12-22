@@ -1,6 +1,6 @@
 import { useMemo, useState, type FormEvent } from 'react';
 
-import { Braces, History, LoaderCircle, Pencil, Trash2 } from 'lucide-react';
+import { Braces, Check, History, LoaderCircle, Pencil, Repeat, Trash2 } from 'lucide-react';
 
 import { ErrorBanner, EmptyState, ListSkeleton, LoadError, useList } from '@/components/brain/shared';
 import { ConfirmDialog } from '@/components/confirm-dialog';
@@ -79,6 +79,21 @@ export function PastAnswersTab() {
   const [deleteTarget, setDeleteTarget] = useState<PastAnswer | null>(null);
   const [deleting, setDeleting] = useState(false);
   const [jsonOpen, setJsonOpen] = useState(false);
+  const [savingAlways, setSavingAlways] = useState<string | null>(null);
+  const [madeAlways, setMadeAlways] = useState<Set<string>>(new Set());
+
+  async function alwaysAnswer(item: PastAnswer) {
+    setSavingAlways(item.id);
+    setMutationError(null);
+    try {
+      await api.createStandingAnswer(item.question, item.answer);
+      setMadeAlways((current) => new Set(current).add(item.id));
+    } catch (err) {
+      setMutationError(err instanceof Error ? err.message : 'Could not save the standing answer.');
+    } finally {
+      setSavingAlways(null);
+    }
+  }
 
   const groups = useMemo(() => {
     const byCompany = new Map<string, PastAnswer[]>();
@@ -116,8 +131,9 @@ export function PastAnswersTab() {
     <div>
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <p className="max-w-xl text-xs leading-relaxed text-muted-foreground">
-          What you sent on forms you submitted, saved by the extension. The AI matches your tone from
-          these, most of all from the ones you edited. Only you see your past answers.
+          What you sent on forms you submitted, saved by the extension. Answers you gave yourself fill
+          the same question next time; written answers teach the AI your tone. Questions like visa
+          sponsorship are never filled on their own: use <span className="font-medium text-foreground">Always answer this way</span> for those. Only you see your past answers.
         </p>
         <Button type="button" variant="outline" onClick={() => setJsonOpen(true)} disabled={items.length === 0}>
           <Braces aria-hidden="true" />
@@ -132,8 +148,8 @@ export function PastAnswersTab() {
 
       {!loading && !error && items.length === 0 && (
         <EmptyState icon={<History className="size-4" aria-hidden="true" />} title="No past answers yet">
-          When you submit a form the extension filled, the final text of each written answer is saved
-          here, including your edits.
+          When you submit a form the extension filled, the answers you typed or changed yourself and the
+          final text of each written answer are saved here.
         </EmptyState>
       )}
 
@@ -152,7 +168,12 @@ export function PastAnswersTab() {
                       {item.role && <span>{item.role}</span>}
                       {item.role && <span aria-hidden="true">·</span>}
                       <span>{formatDate(item.createdAt)}</span>
-                      {item.editedByUser && <Badge variant="accent">Edited by you</Badge>}
+                      {item.source === 'typed' ? (
+                        <Badge variant="outline">You answered</Badge>
+                      ) : (
+                        <Badge variant="outline">Written by AI</Badge>
+                      )}
+                      {item.source === 'written' && item.editedByUser && <Badge variant="accent">Edited by you</Badge>}
                     </div>
                   </div>
                   {editingId !== item.id && (
@@ -184,9 +205,37 @@ export function PastAnswersTab() {
                 {editingId === item.id ? (
                   <EditAnswer item={item} onSave={(answer) => save(item.id, answer)} onCancel={() => setEditingId(null)} />
                 ) : (
-                  <p className="mt-2 whitespace-pre-wrap break-words text-[13px] leading-relaxed text-foreground/90">
-                    {item.answer}
-                  </p>
+                  <>
+                    <p className="mt-2 whitespace-pre-wrap break-words text-[13px] leading-relaxed text-foreground/90">
+                      {item.answer}
+                    </p>
+                    {item.source === 'typed' && (
+                      <div className="mt-2">
+                        {madeAlways.has(item.id) ? (
+                          <p className="inline-flex items-center gap-1.5 text-xs text-success" role="status">
+                            <Check className="size-3.5" aria-hidden="true" />
+                            Saved as a standing answer
+                          </p>
+                        ) : (
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant="outline"
+                            disabled={savingAlways === item.id}
+                            onClick={() => void alwaysAnswer(item)}
+                            aria-label={`Always answer "${item.question}" with "${item.answer}"`}
+                          >
+                            {savingAlways === item.id ? (
+                              <LoaderCircle className="animate-spin" aria-hidden="true" />
+                            ) : (
+                              <Repeat aria-hidden="true" />
+                            )}
+                            Always answer this way
+                          </Button>
+                        )}
+                      </div>
+                    )}
+                  </>
                 )}
               </div>
             ))}
