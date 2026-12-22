@@ -88,13 +88,16 @@ p {
   color: #3c485f;
 }
 
-.row {
+.account {
   display: flex;
+  align-items: center;
+  justify-content: space-between;
   gap: 8px;
+  font-size: 13px;
 }
 
-input[type="url"] {
-  flex: 1;
+input {
+  width: 100%;
   min-width: 0;
   padding: 8px 10px;
   border: 1px solid #cfd8e8;
@@ -103,6 +106,49 @@ input[type="url"] {
   color: inherit;
   font: inherit;
   font-size: 13px;
+}
+
+.password {
+  position: relative;
+}
+
+.password input {
+  padding-right: 40px;
+}
+
+.password button {
+  position: absolute;
+  inset: 0 0 0 auto;
+  display: grid;
+  width: 38px;
+  padding: 0;
+  place-items: center;
+  background: none;
+  color: #5c6880;
+}
+
+.password button:hover {
+  color: #182033;
+}
+
+.password svg {
+  width: 18px;
+  height: 18px;
+  fill: none;
+  stroke: currentColor;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: 2;
+}
+
+button:focus-visible,
+a:focus-visible {
+  outline: 2px solid #2457e6;
+  outline-offset: 2px;
+}
+
+input::-ms-reveal {
+  display: none;
 }
 
 select {
@@ -125,7 +171,7 @@ select:disabled {
   opacity: 0.7;
 }
 
-input[type="url"]:focus {
+input:focus {
   border-color: #2457e6;
   outline: 2px solid #9db6ff;
 }
@@ -181,7 +227,6 @@ button:disabled {
 }
 
 .hint a {
-  margin-left: 4px;
   color: #2457e6;
   font-weight: 600;
   text-decoration: none;

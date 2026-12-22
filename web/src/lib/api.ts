@@ -49,6 +49,7 @@ export type CategoryDetail = CategorySummary & {
 export type CategoryInput = {
   name: string;
   description: string;
+  template_id?: string;
 };
 
 export type CategoryFieldInput = {
@@ -78,8 +79,56 @@ export type DataSourceDetail = DataSource & {
   linked_fields: string[];
 };
 
+export type Workspace = {
+  id: string;
+  name: string;
+  role: 'owner' | 'member';
+  member_count: number;
+};
+
+export type Account = {
+  id: string;
+  username: string;
+  workspaces: Workspace[];
+};
+
+export type WorkspaceMember = {
+  user_id: string;
+  username: string;
+  role: 'owner' | 'member';
+  joined_at: string;
+};
+
+export type WorkspaceDetail = {
+  id: string;
+  name: string;
+  role: 'owner' | 'member';
+  members: WorkspaceMember[];
+};
+
+export type CategoryTemplate = {
+  id: string;
+  group: string;
+  name: string;
+  description: string;
+  fields: { label: string; type: FieldType; value: string }[];
+};
+
+export type JsonProblem = { path: string; message: string; line: number | null };
+
+export type JsonChange = { kind: 'added' | 'updated' | 'removed'; label: string };
+
+export type JsonEditResult = {
+  valid: boolean;
+  saved: boolean;
+  errors: JsonProblem[];
+  changes: JsonChange[];
+  category_id: string | null;
+};
+
 export type ActivityEvent = {
   id: string;
+  username: string | null;
   event_type: string;
   title: string;
   description: string;
@@ -112,18 +161,44 @@ export class ApiError extends Error {
   }
 }
 
+/** Fired when the server says the login has ended, so the app can show the login page. */
+export const LOGGED_OUT_EVENT = 'auto-form:logged-out';
+
+let currentWorkspaceId: string | null = null;
+
+/** Sets the workspace every following request works in. */
+export function setApiWorkspace(id: string | null) {
+  currentWorkspaceId = id;
+}
+
+function errorMessage(detail: unknown): string | null {
+  if (typeof detail === 'string') {
+    return detail;
+  }
+  if (Array.isArray(detail)) {
+    const first = detail[0] as { msg?: unknown } | undefined;
+    return typeof first?.msg === 'string' ? first.msg : null;
+  }
+  return null;
+}
+
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
-  const response = await fetch(path, init);
+  const headers = new Headers(init?.headers);
+  if (currentWorkspaceId) {
+    headers.set('X-Workspace-Id', currentWorkspaceId);
+  }
+  const response = await fetch(path, { ...init, headers });
 
   if (!response.ok) {
     let message = `Request failed (${response.status})`;
     try {
       const body = (await response.json()) as { detail?: unknown };
-      if (typeof body.detail === 'string') {
-        message = body.detail;
-      }
+      message = errorMessage(body.detail) ?? message;
     } catch {
       message = `Request failed (${response.status})`;
+    }
+    if (response.status === 401 && !path.startsWith('/api/v1/auth/')) {
+      window.dispatchEvent(new Event(LOGGED_OUT_EVENT));
     }
     throw new ApiError(message, response.status);
   }
@@ -137,7 +212,41 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
 
 const jsonHeaders = { 'Content-Type': 'application/json' };
 
+function send<T>(method: string, path: string, body: unknown): Promise<T> {
+  return request<T>(path, { method, headers: jsonHeaders, body: JSON.stringify(body) });
+}
+
 export const api = {
+  me: () => request<Account>('/api/v1/auth/me'),
+  signup: (username: string, password: string) =>
+    send<Account>('POST', '/api/v1/auth/signup', { username, password }),
+  login: (username: string, password: string) =>
+    send<Account>('POST', '/api/v1/auth/login', { username, password }),
+  logout: () => request<void>('/api/v1/auth/logout', { method: 'POST' }),
+  workspace: () => request<WorkspaceDetail>('/api/v1/workspace'),
+  renameWorkspace: (name: string) =>
+    send<WorkspaceDetail>('PATCH', '/api/v1/workspace', { name }),
+  addMember: (username: string) =>
+    send<WorkspaceDetail>('POST', '/api/v1/workspace/members', { username }),
+  removeMember: (userId: string) =>
+    request<void>(`/api/v1/workspace/members/${encodeURIComponent(userId)}`, {
+      method: 'DELETE',
+    }),
+  categoryTemplates: () =>
+    request<{ items: CategoryTemplate[] }>('/api/v1/category-templates'),
+  exampleCategoryJson: () => request<{ text: string }>('/api/v1/categories/example-json'),
+  createCategoryFromJson: (text: string, dryRun: boolean) =>
+    send<JsonEditResult>('POST', '/api/v1/categories/json', { text, dry_run: dryRun }),
+  categoryJson: (id: string) =>
+    request<{ text: string }>(`/api/v1/categories/${encodeURIComponent(id)}/json`),
+  saveCategoryJson: (id: string, text: string, dryRun: boolean) =>
+    send<JsonEditResult>('PUT', `/api/v1/categories/${encodeURIComponent(id)}/json`, {
+      text,
+      dry_run: dryRun,
+    }),
+  profileJson: () => request<{ text: string }>('/api/v1/profile/json'),
+  saveProfileJson: (text: string, dryRun: boolean) =>
+    send<JsonEditResult>('PUT', '/api/v1/profile/json', { text, dry_run: dryRun }),
   overview: () => request<OverviewResponse>('/api/v1/overview'),
   profile: () => request<ProfileResponse>('/api/v1/profile'),
   updateProfile: (values: Record<string, string>) =>
@@ -198,5 +307,7 @@ export const api = {
     request<void>(`/api/v1/data-sources/${encodeURIComponent(id)}`, { method: 'DELETE' }),
   activity: (limit = 100) =>
     request<{ items: ActivityEvent[]; total: number }>(`/api/v1/activity?limit=${limit}`),
-  downloadUrl: (id: string) => `/api/v1/data-sources/${encodeURIComponent(id)}/download`,
+  // A plain link cannot send headers, so the workspace goes in the address.
+  downloadUrl: (id: string) =>
+    `/api/v1/data-sources/${encodeURIComponent(id)}/download?workspace_id=${encodeURIComponent(currentWorkspaceId ?? '')}`,
 };

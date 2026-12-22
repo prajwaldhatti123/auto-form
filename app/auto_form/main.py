@@ -4,14 +4,28 @@ import uuid
 from pathlib import Path
 from typing import Any
 
-from fastapi import FastAPI, File, Form, HTTPException, Query, Response, UploadFile
-from fastapi.middleware.cors import CORSMiddleware
+from fastapi import FastAPI, File, Form, HTTPException, Query, Request, Response, UploadFile
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
-from . import __version__
+from . import __version__, json_edit
+from .accounts import (
+    SESSION_DAYS,
+    TooManyAttempts,
+    add_member,
+    check_login,
+    create_session,
+    create_user,
+    delete_session,
+    list_members,
+    list_workspaces,
+    remove_member,
+    rename_workspace,
+)
+from .category_templates import TEMPLATES, get_template
 from .db import (
     UPLOADS_DIR,
+    Scope,
     count_activity,
     create_category,
     create_category_field,
@@ -28,6 +42,7 @@ from .db import (
     list_categories,
     list_data_sources,
     log_activity,
+    replace_category,
     update_category,
     update_category_field,
     update_profile,
@@ -43,22 +58,34 @@ from .documents import (
 )
 from .matching import build_fill_response
 from .models import (
+    AccountResponse,
     ActivityListResponse,
     CategoryCreateRequest,
     CategoryDetail,
     CategoryFieldCreateRequest,
     CategoryFieldUpdateRequest,
     CategoryListResponse,
+    CategoryTemplateListResponse,
     CategoryUpdateRequest,
     DataSourceDetail,
     DataSourceListResponse,
     FillRequest,
     FillResponse,
     HealthResponse,
+    JsonDocument,
+    JsonEditRequest,
+    JsonEditResponse,
+    LoginRequest,
+    MemberAddRequest,
     OverviewResponse,
     ProfileResponse,
     ProfileUpdateRequest,
+    SignupRequest,
+    TokenResponse,
+    WorkspaceDetail,
+    WorkspaceUpdateRequest,
 )
+from .security import SESSION_COOKIE, CurrentScope, CurrentUser, session_token
 
 BASE_DIR = Path(__file__).resolve().parent
 WEB_DIST_DIR = BASE_DIR.parents[1] / "web" / "dist"
@@ -71,31 +98,145 @@ app = FastAPI(
     description="Companion web app for the Auto Form browser extension.",
 )
 
-app.add_middleware(
-    CORSMiddleware,
-    allow_origins=["*"],
-    allow_methods=["*"],
-    allow_headers=["*"],
-)
-
-
 @app.get("/api/v1/health", response_model=HealthResponse)
 def health() -> HealthResponse:
     return HealthResponse(version=__version__)
 
 
+def _account(user: dict[str, str]) -> dict[str, Any]:
+    return {**user, "workspaces": list_workspaces(user["id"])}
+
+
+def _start_cookie_session(request: Request, response: Response, user: dict[str, str]) -> None:
+    response.set_cookie(
+        SESSION_COOKIE,
+        create_session(user["id"]),
+        max_age=SESSION_DAYS * 24 * 3600,
+        httponly=True,
+        samesite="strict",
+        secure=request.url.scheme == "https",
+    )
+
+
+def _login(request: Request, credentials: LoginRequest) -> dict[str, str]:
+    client = request.client.host if request.client else ""
+    try:
+        user = check_login(credentials.username.strip(), credentials.password, client)
+    except TooManyAttempts as exc:
+        raise HTTPException(
+            status_code=429, detail="Too many wrong attempts. Wait a minute and try again."
+        ) from exc
+    if user is None:
+        raise HTTPException(status_code=401, detail="Wrong username or password.")
+    return user
+
+
+@app.post("/api/v1/auth/signup", response_model=AccountResponse, status_code=201)
+def signup(credentials: SignupRequest, request: Request, response: Response) -> dict:
+    try:
+        user = create_user(credentials.username, credentials.password)
+    except ValueError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+    _start_cookie_session(request, response, user)
+    return _account(user)
+
+
+@app.post("/api/v1/auth/login", response_model=AccountResponse)
+def login(credentials: LoginRequest, request: Request, response: Response) -> dict:
+    user = _login(request, credentials)
+    _start_cookie_session(request, response, user)
+    return _account(user)
+
+
+@app.post("/api/v1/auth/token", response_model=TokenResponse)
+def login_for_token(credentials: LoginRequest, request: Request) -> dict:
+    """Log in from the browser extension, which sends the token as a bearer header."""
+    user = _login(request, credentials)
+    return {"token": create_session(user["id"]), "account": _account(user)}
+
+
+@app.post("/api/v1/auth/logout", status_code=204)
+def logout(request: Request) -> Response:
+    token = session_token(request)
+    if token:
+        delete_session(token)
+    response = Response(status_code=204)
+    response.delete_cookie(SESSION_COOKIE)
+    return response
+
+
+@app.get("/api/v1/auth/me", response_model=AccountResponse)
+def me(user: CurrentUser) -> dict:
+    return _account(user)
+
+
+def _workspace_detail(scope: Scope, user: dict[str, str]) -> dict[str, Any]:
+    workspace = next(
+        (item for item in list_workspaces(user["id"]) if item["id"] == scope.workspace_id), None
+    )
+    if workspace is None:
+        raise HTTPException(status_code=403, detail="You do not have access to this workspace.")
+    return {**workspace, "members": list_members(scope.workspace_id)}
+
+
+def _require_owner(scope: Scope, user: dict[str, str]) -> None:
+    if _workspace_detail(scope, user)["role"] != "owner":
+        raise HTTPException(status_code=403, detail="Only the workspace owner can do this.")
+
+
+@app.get("/api/v1/workspace", response_model=WorkspaceDetail)
+def read_workspace(scope: CurrentScope, user: CurrentUser) -> dict:
+    return _workspace_detail(scope, user)
+
+
+@app.patch("/api/v1/workspace", response_model=WorkspaceDetail)
+def edit_workspace(scope: CurrentScope, user: CurrentUser, request: WorkspaceUpdateRequest) -> dict:
+    _require_owner(scope, user)
+    name = request.name.strip()
+    if not name:
+        raise HTTPException(status_code=422, detail="Workspace name cannot be empty.")
+    rename_workspace(scope, name)
+    return _workspace_detail(scope, user)
+
+
+@app.post("/api/v1/workspace/members", response_model=WorkspaceDetail, status_code=201)
+def add_workspace_member(scope: CurrentScope, user: CurrentUser, request: MemberAddRequest) -> dict:
+    _require_owner(scope, user)
+    try:
+        add_member(scope, request.username.strip())
+    except LookupError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+    return _workspace_detail(scope, user)
+
+
+@app.delete("/api/v1/workspace/members/{user_id}", status_code=204)
+def remove_workspace_member(scope: CurrentScope, user: CurrentUser, user_id: str) -> Response:
+    """Owners can remove anyone else; members can remove themselves to leave."""
+    if user_id != user["id"]:
+        _require_owner(scope, user)
+    try:
+        remove_member(scope, user_id)
+    except LookupError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    return Response(status_code=204)
+
+
 @app.get("/api/v1/overview", response_model=OverviewResponse)
-def overview() -> dict:
-    return get_overview()
+def overview(scope: CurrentScope) -> dict:
+    return get_overview(scope)
 
 
 @app.get("/api/v1/profile", response_model=ProfileResponse)
-def read_profile() -> dict:
-    return get_profile()
+def read_profile(scope: CurrentScope) -> dict:
+    return get_profile(scope)
 
 
 @app.put("/api/v1/profile", response_model=ProfileResponse)
-def save_profile(request: ProfileUpdateRequest) -> dict:
+def save_profile(scope: CurrentScope, request: ProfileUpdateRequest) -> dict:
     too_long = [key for key, value in request.values.items() if len(value) > 5000]
     if too_long:
         raise HTTPException(
@@ -104,39 +245,136 @@ def save_profile(request: ProfileUpdateRequest) -> dict:
         )
 
     try:
-        return update_profile(request.values)
+        return update_profile(scope, request.values)
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
 
 
+@app.get("/api/v1/profile/json", response_model=JsonDocument)
+def read_profile_json(scope: CurrentScope) -> dict:
+    return {"text": json_edit.export_profile(get_profile(scope)["fields"])}
+
+
+@app.put("/api/v1/profile/json", response_model=JsonEditResponse)
+def save_profile_json(scope: CurrentScope, request: JsonEditRequest) -> dict:
+    current = get_profile(scope)["fields"]
+    try:
+        values = json_edit.read_profile(request.text, current)
+    except json_edit.JsonProblems as exc:
+        return {"valid": False, "errors": exc.errors}
+    changes = json_edit.profile_changes(values, current)
+    if not request.dry_run:
+        update_profile(scope, values)
+    return {"valid": True, "saved": not request.dry_run, "changes": changes}
+
+
+@app.get("/api/v1/category-templates", response_model=CategoryTemplateListResponse)
+def read_category_templates(_user: CurrentUser) -> dict:
+    return {"items": TEMPLATES}
+
+
+@app.get("/api/v1/categories/example-json", response_model=JsonDocument)
+def read_example_category_json(_user: CurrentUser) -> dict:
+    return {"text": json_edit.example_category()}
+
+
+@app.post("/api/v1/categories/json", response_model=JsonEditResponse)
+def create_category_from_json(scope: CurrentScope, request: JsonEditRequest) -> dict:
+    try:
+        document = json_edit.read_category(request.text)
+    except json_edit.JsonProblems as exc:
+        return {"valid": False, "errors": exc.errors}
+    if _name_taken(scope, document["name"]):
+        return _name_taken_result()
+    changes = json_edit.category_changes(document)
+    if request.dry_run:
+        return {"valid": True, "changes": changes}
+    try:
+        category = create_category(scope, **document)
+    except ValueError:
+        return _name_taken_result()
+    return {"valid": True, "saved": True, "changes": changes, "category_id": category["id"]}
+
+
+def _name_taken(scope: Scope, name: str, category_id: str | None = None) -> bool:
+    return any(
+        item["name"].lower() == name.lower() and item["id"] != category_id
+        for item in list_categories(scope)
+    )
+
+
+def _name_taken_result() -> dict:
+    message = "A category with this name already exists. Choose another name."
+    return {"valid": False, "errors": [{"path": "name", "message": message}]}
+
+
+@app.get("/api/v1/categories/{category_id}/json", response_model=JsonDocument)
+def read_category_json(scope: CurrentScope, category_id: str) -> dict:
+    return {"text": json_edit.export_category(read_category(scope, category_id))}
+
+
+@app.put("/api/v1/categories/{category_id}/json", response_model=JsonEditResponse)
+def save_category_json(scope: CurrentScope, category_id: str, request: JsonEditRequest) -> dict:
+    current = read_category(scope, category_id)
+    try:
+        document = json_edit.read_category(request.text, current)
+    except json_edit.JsonProblems as exc:
+        return {"valid": False, "errors": exc.errors}
+    if _name_taken(scope, document["name"], category_id):
+        return _name_taken_result()
+    changes = json_edit.category_changes(document, current)
+    if not request.dry_run and changes:
+        try:
+            replace_category(scope, category_id, **document)
+        except LookupError as exc:
+            raise HTTPException(status_code=404, detail=str(exc)) from exc
+        except ValueError:
+            return _name_taken_result()
+    return {
+        "valid": True,
+        "saved": not request.dry_run,
+        "changes": changes,
+        "category_id": category_id,
+    }
+
+
 @app.get("/api/v1/categories", response_model=CategoryListResponse)
-def read_categories() -> dict:
-    items = list_categories()
+def read_categories(scope: CurrentScope) -> dict:
+    items = list_categories(scope)
     return {"items": items, "total": len(items)}
 
 
 @app.post("/api/v1/categories", response_model=CategoryDetail, status_code=201)
-def add_category(request: CategoryCreateRequest) -> dict:
+def add_category(scope: CurrentScope, request: CategoryCreateRequest) -> dict:
     name = request.name.strip()
     if not name:
         raise HTTPException(status_code=422, detail="Category name cannot be empty.")
 
+    template = get_template(request.template_id) if request.template_id else None
+    if request.template_id and template is None:
+        raise HTTPException(status_code=404, detail="Template not found.")
+
     try:
-        return create_category(name=name, description=request.description)
+        return create_category(
+            scope,
+            name=name,
+            description=request.description,
+            fields=template["fields"] if template else None,
+        )
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
 
 
 @app.get("/api/v1/categories/{category_id}", response_model=CategoryDetail)
-def read_category(category_id: str) -> dict:
-    category = get_category(category_id)
+def read_category(scope: CurrentScope, category_id: str) -> dict:
+    category = get_category(scope, category_id)
     if category is None:
         raise HTTPException(status_code=404, detail="Category not found.")
     return category
 
 
 @app.patch("/api/v1/categories/{category_id}", response_model=CategoryDetail)
-def edit_category(category_id: str, request: CategoryUpdateRequest) -> dict:
+def edit_category(scope: CurrentScope, category_id: str, request: CategoryUpdateRequest) -> dict:
     changes: dict[str, Any] = {}
     provided = request.model_fields_set
 
@@ -149,7 +387,7 @@ def edit_category(category_id: str, request: CategoryUpdateRequest) -> dict:
         changes["description"] = request.description
 
     try:
-        return update_category(category_id, changes)
+        return update_category(scope, category_id, changes)
     except LookupError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
     except ValueError as exc:
@@ -157,8 +395,8 @@ def edit_category(category_id: str, request: CategoryUpdateRequest) -> dict:
 
 
 @app.delete("/api/v1/categories/{category_id}", status_code=204)
-def remove_category(category_id: str) -> Response:
-    deleted = delete_category(category_id)
+def remove_category(scope: CurrentScope, category_id: str) -> Response:
+    deleted = delete_category(scope, category_id)
     if deleted is None:
         raise HTTPException(status_code=404, detail="Category not found.")
     return Response(status_code=204)
@@ -169,13 +407,14 @@ def remove_category(category_id: str) -> Response:
     response_model=CategoryDetail,
     status_code=201,
 )
-def add_category_field(category_id: str, request: CategoryFieldCreateRequest) -> dict:
+def add_category_field(scope: CurrentScope, category_id: str, request: CategoryFieldCreateRequest) -> dict:
     label = request.label.strip()
     if not label:
         raise HTTPException(status_code=422, detail="Label cannot be empty.")
 
     try:
         return create_category_field(
+            scope,
             category_id,
             label=label,
             value=request.value,
@@ -192,9 +431,7 @@ def add_category_field(category_id: str, request: CategoryFieldCreateRequest) ->
     "/api/v1/categories/{category_id}/fields/{key}",
     response_model=CategoryDetail,
 )
-def edit_category_field(
-    category_id: str, key: str, request: CategoryFieldUpdateRequest
-) -> dict:
+def edit_category_field(scope: CurrentScope, category_id: str, key: str, request: CategoryFieldUpdateRequest) -> dict:
     provided = request.model_fields_set
     changes: dict[str, Any] = {}
 
@@ -211,7 +448,7 @@ def edit_category_field(
         changes["source_id"] = request.source_id
 
     try:
-        return update_category_field(category_id, key, changes)
+        return update_category_field(scope, category_id, key, changes)
     except LookupError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
     except ValueError as exc:
@@ -222,9 +459,9 @@ def edit_category_field(
     "/api/v1/categories/{category_id}/fields/{key}",
     response_model=CategoryDetail,
 )
-def remove_category_field(category_id: str, key: str) -> dict:
+def remove_category_field(scope: CurrentScope, category_id: str, key: str) -> dict:
     try:
-        return delete_category_field(category_id, key)
+        return delete_category_field(scope, category_id, key)
     except LookupError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
     except ValueError as exc:
@@ -232,16 +469,14 @@ def remove_category_field(category_id: str, key: str) -> dict:
 
 
 @app.get("/api/v1/data-sources", response_model=DataSourceListResponse)
-def read_data_sources() -> dict:
-    items = list_data_sources()
+def read_data_sources(scope: CurrentScope) -> dict:
+    items = list_data_sources(scope)
     return {"items": items, "total": len(items)}
 
 
 @app.post("/api/v1/data-sources", response_model=DataSourceDetail, status_code=201)
-async def upload_data_source(
-    file: UploadFile = File(...),
-    name: str | None = Form(default=None),
-) -> dict:
+async def upload_data_source(scope: CurrentScope, file: UploadFile = File(...),
+    name: str | None = Form(default=None)) -> dict:
     filename = Path(file.filename or "upload").name
     extension = Path(filename).suffix.lower()
 
@@ -278,6 +513,7 @@ async def upload_data_source(
 
     try:
         source = create_data_source(
+            scope,
             name=display_name,
             original_filename=filename,
             stored_filename=stored_filename,
@@ -293,6 +529,7 @@ async def upload_data_source(
         raise
 
     log_activity(
+        scope,
         "source.uploaded",
         "Data source uploaded",
         f"{source['name']} was added to your workspace.",
@@ -307,16 +544,16 @@ async def upload_data_source(
 
 
 @app.get("/api/v1/data-sources/{source_id}", response_model=DataSourceDetail)
-def read_data_source(source_id: str) -> dict:
-    source = get_data_source(source_id)
+def read_data_source(scope: CurrentScope, source_id: str) -> dict:
+    source = get_data_source(scope, source_id)
     if source is None:
         raise HTTPException(status_code=404, detail="Data source not found.")
     return source
 
 
 @app.get("/api/v1/data-sources/{source_id}/download")
-def download_data_source(source_id: str) -> FileResponse:
-    source = get_data_source(source_id)
+def download_data_source(scope: CurrentScope, source_id: str) -> FileResponse:
+    source = get_data_source(scope, source_id)
     if source is None:
         raise HTTPException(status_code=404, detail="Data source not found.")
 
@@ -337,8 +574,8 @@ def download_data_source(source_id: str) -> FileResponse:
 
 
 @app.delete("/api/v1/data-sources/{source_id}", status_code=204)
-def remove_data_source(source_id: str) -> Response:
-    source = delete_data_source(source_id)
+def remove_data_source(scope: CurrentScope, source_id: str) -> Response:
+    source = delete_data_source(scope, source_id)
     if source is None:
         raise HTTPException(status_code=404, detail="Data source not found.")
 
@@ -356,6 +593,7 @@ def remove_data_source(source_id: str) -> Response:
         description += f" Unlinked {len(unlinked)} field{'s' if len(unlinked) != 1 else ''}."
 
     log_activity(
+        scope,
         "source.deleted",
         "Data source deleted",
         description,
@@ -369,18 +607,18 @@ def remove_data_source(source_id: str) -> Response:
 
 
 @app.get("/api/v1/activity", response_model=ActivityListResponse)
-def read_activity(limit: int = Query(default=100, ge=1, le=200)) -> dict:
-    return {"items": list_activity(limit), "total": count_activity()}
+def read_activity(scope: CurrentScope, limit: int = Query(default=100, ge=1, le=200)) -> dict:
+    return {"items": list_activity(scope, limit), "total": count_activity(scope)}
 
 
 @app.post("/api/v1/fill", response_model=FillResponse, response_model_exclude_none=True)
-def fill(request: FillRequest) -> FillResponse:
-    profile_fields = get_profile()["fields"]
+def fill(scope: CurrentScope, request: FillRequest) -> FillResponse:
+    profile_fields = get_profile(scope)["fields"]
     category_fields: list[dict[str, Any]] = []
     category_name: str | None = None
 
     if request.category_id:
-        category = get_category(request.category_id)
+        category = get_category(scope, request.category_id)
         if category is None:
             raise HTTPException(status_code=404, detail="Category not found.")
         category_name = category["name"]
@@ -392,6 +630,7 @@ def fill(request: FillRequest) -> FillResponse:
     page_label = request.title.strip() or "a page"
     category_suffix = f' using "{category_name}"' if category_name else ""
     log_activity(
+        scope,
         "fill.completed",
         "Form filled",
         f"{len(response.fills)} of {len(request.fields)} fields matched on {page_label}{category_suffix}.",

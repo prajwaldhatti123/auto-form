@@ -8,7 +8,16 @@ app/data/
 └── uploads/          uploaded files stored under generated names
 ```
 
-SQLite tables: `profile_fields`, `categories`, `category_fields`, `data_sources`, `activity_events`.
+SQLite tables: `users`, `sessions`, `workspaces`, `workspace_members`, `profile_fields`, `categories`, `category_fields`, `data_sources`, `activity_events`.
+
+## Accounts and workspaces
+
+- `users` holds a case-insensitively unique `username` and a salted scrypt `password_hash`.
+- `sessions` holds a SHA-256 hash of each login token and its expiry (30 days). The web app sends the token as an HttpOnly, SameSite=Strict cookie; the extension sends it as a bearer header.
+- `workspaces` holds an `id` and `name`. Signing up creates one.
+- `workspace_members` links users to workspaces with a `role`. The `owner` can rename the workspace and add or remove people; a `member` can view and edit all its data, and can leave.
+
+`profile_fields`, `categories`, `data_sources`, and `activity_events` each have a `workspace_id`. Category fields belong to a workspace through their category. Requests name the workspace with the `X-Workspace-Id` header (GET links may use `?workspace_id=` instead), and the server checks membership every time.
 
 ## Profile fields (common)
 
@@ -44,7 +53,7 @@ Values are stored as strings for flexible display and form filling; the type des
 
 ### Built-in common fields
 
-Seeded once on first run with the demo profile. Their value can be edited from the Profile page; labels, categories, and types are fixed.
+Created empty with each workspace. Their value can be edited from the Profile page; labels, categories, and types are fixed.
 
 | Key | Label | Category | Type |
 | --- | --- | --- | --- |
@@ -101,6 +110,20 @@ The primary key is the composite `(category_id, key)`.
 - `POST /api/v1/categories/{id}/fields` creates a field with `label`, `value`, `type`, and optional `source_id`.
 - `PATCH /api/v1/categories/{id}/fields/{key}` updates `label`, `value`, `type`, and/or `source_id` (send `"source_id": null` to clear the link).
 - `DELETE /api/v1/categories/{id}/fields/{key}` removes a field and returns the updated category.
+
+### Templates
+
+`app/auto_form/category_templates.py` defines the templates. `POST /api/v1/categories` with a `template_id` copies the template's fields, with empty values, into a new category; later template changes do not affect it.
+
+### Editing as JSON
+
+`GET .../json` returns the text to edit and `PUT .../json` accepts `{ "text": "...", "dry_run": true }` for the profile and for each category. `POST /api/v1/categories/json` creates a category. The rules live in `app/auto_form/json_edit.py`:
+
+- The response has `valid`, `errors` (each with a `path` or `line`), and `changes`. Nothing is saved when `dry_run` is true or anything is invalid.
+- Names starting with `_`, such as `_instructions`, are ignored. A surrounding Markdown code fence is accepted.
+- Unknown and duplicate names are errors. Emails, URLs, phones, numbers, and dates are checked when not empty.
+- Category JSON replaces the field list: fields are paired by `key`, then by label, and existing fields left out are deleted. Paired fields keep their linked data source.
+- Profile JSON only changes the fields it includes.
 
 ## Data sources and links
 
@@ -213,6 +236,7 @@ Example response for a linked category field:
 | Column | Meaning |
 | --- | --- |
 | `id` | Event identifier |
+| `username` | Who did it (empty for events from before accounts existed) |
 | `event_type` | Machine-readable type |
 | `title` | Display title |
 | `description` | Human-readable detail |
@@ -223,7 +247,10 @@ Event types:
 
 | Event type | Category filter | Logged when |
 | --- | --- | --- |
-| `workspace.initialized` | Workspace | First database initialization |
+| `workspace.initialized` | Workspace | An account and its workspace are created |
+| `workspace.renamed` | Workspace | The owner renames the workspace |
+| `workspace.member.added` | Workspace | The owner adds someone |
+| `workspace.member.removed` | Workspace | Someone leaves or is removed |
 | `source.uploaded` | Data sources | A file is uploaded and stored |
 | `source.deleted` | Data sources | A source is deleted (metadata includes `unlinked_fields`) |
 | `profile.updated` | Profile | Common profile values are saved through `PUT /api/v1/profile` |
@@ -241,7 +268,8 @@ Event types:
 
 `init_db()` runs on backend startup and is idempotent.
 
-- New databases are created with all tables and seeded with the built-in common profile fields and an initial activity event.
+- New databases are created with all tables and no data. Signing up creates the workspace, its empty profile fields, and an initial activity event.
+- Databases from before accounts existed are copied to `auto_form.before-accounts.db`, then gain the workspace columns. Their data stays unclaimed until the first account signs up and takes it over.
 - Workspaces created before typed fields existed get missing `type`, `source_id`, and `is_custom` columns added to `profile_fields`, with built-in types backfilled.
 - Workspaces that still have legacy custom rows in `profile_fields` (`is_custom = 1`) are migrated on startup: a `General` category is created if needed and those fields are moved into `category_fields` with their values, types, ordering, and source links preserved before the legacy rows are removed.
 - `categories` and `category_fields` are created automatically on existing databases.

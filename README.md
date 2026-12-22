@@ -8,8 +8,11 @@ The extension scans a page, sends field metadata to the FastAPI backend, and app
 
 - **App shell** — fixed left sidebar (brand, grouped navigation, API status, API docs, workspace card) with a fixed top bar showing the breadcrumb and dark/light toggle. Below it, a fixed page header shows the page title, description, page-specific actions (upload source, new category, add field, save changes, refresh, etc.), and page-level filters (data source search + type dropdown, activity filter tabs). Only the content below the page header scrolls.
 - **Overview** — workspace stats (data sources, categories, profile readiness, form fills, activity), recent data sources, and recent activity.
+- **Accounts and workspaces** — sign up with a username and password. You get your own workspace, can add people to it by username, and choose which workspace to enter if you are in several.
 - **Data sources** — upload resumes, documents, notes, and datasets (TXT, MD, CSV, JSON, PDF, DOCX, up to 10 MB), store them locally, preview extracted text, download, search, filter, delete, and see which category fields link to a source.
 - **Profile** — edit the common fields (identity, contact, work, address) used for every form.
+- **Category templates** — start from ready-made fields for job roles, VC applications, tax filing, visas, and more.
+- **Edit as JSON** — copy a profile or category as JSON with instructions included, change it anywhere (for example with an AI assistant), and paste it back. It is checked, and the changes are listed, before saving.
 - **Categories** — create purpose-specific sets like Job application, Visa application, Tax filing, or anything you need. Each category holds its own fields with a label, value, type, and optional linked data source. Category fields match before common profile fields when that category is selected.
 - **Typed matching** — every field has an explicit type (`text`, `email`, `phone`, `url`, `long_text`, `number`, `date`); fill suggestions return `label`, `fieldType`, and `sourceId` when linked.
 - **Activity** — timeline of data-source uploads and deletions, profile edits, category and category-field changes, and form-fill requests (including the category used), with category filters.
@@ -116,7 +119,13 @@ On first start the backend creates:
 - `app/data/auto_form.db` — SQLite database containing the common profile fields, categories, category fields, data-source records, and activity events.
 - `app/data/uploads/` — uploaded files, stored under generated filenames.
 
-The database is seeded once with the demo Ada Lovelace profile and an initial "Workspace initialized" activity event. Delete the `app/data/` directory while the backend is stopped to reset the workspace to defaults.
+The database starts empty: open the app and create an account. Data from version 0.1.0 goes to the first account created, and a copy of the old database is kept as `auto_form.before-accounts.db`. Deleting `app/data/` while the backend is stopped deletes every account and all data.
+
+To reset a forgotten password (this logs the account out everywhere):
+
+```bash
+cd app && uv run python scripts/reset_password.py <username>
+```
 
 ### Load the extension
 
@@ -131,8 +140,8 @@ In Chromium:
 1. Go to `chrome://extensions` and enable **Developer mode**.
 2. Choose **Load unpacked** and select `extension/.output/chrome-mv3` (use `extension/.output/chrome-mv3-dev` if you want hot reload while `./dev.sh` is running). Reload it after rebuilding; if you changed `wxt.config.ts`, reload the extension so Chrome picks up updated permissions.
 3. Open http://localhost:5173/demo (or any regular `http://`/`https://` form page, such as a LinkedIn Easy Apply form). Tabs that were already open before the extension was installed or reloaded are handled by on-demand content-script injection; reload the tab only if Chrome reports the extension was re-enabled.
-4. Click the **Auto Form** icon in the toolbar (it may be under the puzzle-piece Extensions menu), pick a category under **Fill with category**, and press **Scan & fill this page**.
-5. The seven fields fill from the profile (with category fields overriding matching common fields when a category is chosen), the progress indicator reaches `7/7`, and the popup reports `7 fields / 7 suggestions / 7 filled`.
+4. Click the **Auto Form** icon in the toolbar (it may be under the puzzle-piece Extensions menu), log in with your account, pick a category under **Fill with category**, and press **Scan & fill this page**.
+5. Once your profile is filled in, the seven fields fill from it (with category fields overriding matching common fields when a category is chosen), the progress indicator reaches `7/7`, and the popup reports `7 fields / 7 suggestions / 7 filled`.
 6. Open **Activity** in the workspace: the fill request is listed under **Form fills** with the category used.
 
 Chrome blocks extensions on browser pages, PDF viewers, the Chrome Web Store, and some embedded frames; open the actual form page in its own tab. Off-site "Apply" links that open a company's application site are regular pages and work there.
@@ -237,11 +246,19 @@ The OpenAPI contract is `contracts/openapi.json`; the extension's TypeScript typ
 | Method | Path | Description |
 | --- | --- | --- |
 | GET | `/api/v1/health` | Health check |
+| POST | `/api/v1/auth/signup`, `/auth/login`, `/auth/logout` | Accounts for the web app (session cookie) |
+| POST | `/api/v1/auth/token` | Log in and get a bearer token, for the extension and scripts |
+| GET | `/api/v1/auth/me` | The logged-in account and its workspaces |
+| GET, PATCH | `/api/v1/workspace` | The current workspace and its members; rename it |
+| POST, DELETE | `/api/v1/workspace/members` | Add by `username`; remove with `/{user_id}` |
+| GET | `/api/v1/category-templates` | Category templates |
+| GET, PUT | `/api/v1/profile/json`, `/api/v1/categories/{id}/json` | Edit as JSON (`text`, optional `dry_run`) |
+| POST | `/api/v1/categories/json` | Create a category from JSON |
 | GET | `/api/v1/overview` | Stats (including categories), recent sources, recent activity |
 | GET | `/api/v1/profile` | Common profile fields with types and last update time |
 | PUT | `/api/v1/profile` | Update common profile field values |
 | GET | `/api/v1/categories` | List categories with field counts |
-| POST | `/api/v1/categories` | Create a category (`name`, optional `description`) |
+| POST | `/api/v1/categories` | Create a category (`name`, optional `description` and `template_id`) |
 | GET | `/api/v1/categories/{id}` | Category details with its fields |
 | PATCH | `/api/v1/categories/{id}` | Rename or update a category |
 | DELETE | `/api/v1/categories/{id}` | Delete a category and its fields |
@@ -255,6 +272,16 @@ The OpenAPI contract is `contracts/openapi.json`; the extension's TypeScript typ
 | DELETE | `/api/v1/data-sources/{id}` | Delete the source record and stored file; unlink category fields |
 | GET | `/api/v1/activity` | Activity timeline (`limit` 1–200, default 100) |
 | POST | `/api/v1/fill` | Match fields against common profile + optional category |
+
+Everything below `/auth/me` in the table needs a login and an `X-Workspace-Id` header. For scripts, get a token first and add these headers to the examples that follow:
+
+```bash
+curl -X POST http://127.0.0.1:8000/api/v1/auth/token \
+  -H 'Content-Type: application/json' \
+  -d '{"username": "<username>", "password": "<password>"}'
+
+# -H 'Authorization: Bearer <token>' -H 'X-Workspace-Id: <workspace-id>'
+```
 
 Example fill request (`categoryId` is optional; omit or send `null` for profile only):
 
@@ -323,7 +350,7 @@ See [`docs/data-model.md`](docs/data-model.md) for field types, category matchin
 
 ## Security and current limitations
 
-- This is a single-user local workspace: no authentication, no encryption, and permissive CORS (`*`). Do not expose it publicly. Uploaded files and extracted text are stored unencrypted in `app/data/`.
+- Passwords are hashed, but profile and category values (including any tax or passport details) are not encrypted. Anyone who can reach the app can sign up, and there is no HTTPS built in, so do not expose it publicly as is. Uploaded files and extracted text are stored unencrypted in `app/data/`.
 - Data sources are stored, classified, and text-extracted for preview, and category fields can link to a source for reference. The link does not automatically populate the field value or inject document text into fills; matching uses the stored field values only.
 - Field types are metadata returned in API and fill responses; values are still stored as strings and type format validation is not enforced yet.
 - Only visible text-like inputs (`text`, `email`, `tel`, `url`, `number`, `date`), textareas, and selects are scanned. Checkboxes, radio buttons, file inputs, and shadow DOM fields are not yet supported.
@@ -335,7 +362,7 @@ See [`docs/data-model.md`](docs/data-model.md) for field types, category matchin
 
 - [`docs/README.md`](docs/README.md) — documentation index and versioning/documentation sync rules.
 - [`docs/data-model.md`](docs/data-model.md) — database tables, field types, categories, source links, matching, activity events, and migrations.
-- [`CHANGELOG.md`](CHANGELOG.md) — version history (current: `0.1.0`).
+- [`CHANGELOG.md`](CHANGELOG.md) — version history (current: `0.2.0`).
 
 ## Research
 

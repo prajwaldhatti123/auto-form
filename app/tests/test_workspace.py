@@ -3,11 +3,9 @@ from __future__ import annotations
 from io import BytesIO
 
 from docx import Document
-from fastapi.testclient import TestClient
+from conftest import signed_in_client
 
-from auto_form.main import app
-
-client = TestClient(app)
+client = signed_in_client("workspace-tests", demo_profile=True)
 
 
 def test_profile_update_and_fill_uses_stored_profile() -> None:

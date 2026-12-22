@@ -1,6 +1,6 @@
 [project]
 name = "auto-form-app"
-version = "0.1.0"
+version = "0.2.0"
 description = "Companion web app for the Auto Form browser extension"
 requires-python = ">=3.10"
 dependencies = [

@@ -4,6 +4,32 @@ All notable changes to Auto Form are documented in this file.
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and this project adheres to [Semantic Versioning](https://semver.org/).
 
+## [0.2.0] - 2026-12-21
+
+### Added
+
+- Accounts with a username and password: sign up, log in, and log out in the web app, and a login in the extension popup. Repeated wrong passwords are slowed down. `app/scripts/reset_password.py` sets a new password.
+- Workspaces: every account gets its own, and all profile, category, data source, and activity data belongs to one. Owners add people by username on the **Members** page; anyone in more than one workspace chooses which to enter after logging in, and can switch later.
+- Category templates: a searchable gallery covering job roles, internships, VC, accelerator and grant applications, tax filing, visas, university, scholarships, rentals, and more.
+- **Edit as JSON** for the profile and for categories, and **Paste JSON** to create a category. The copied text includes instructions, pasted text is checked with every problem located, and changes are listed before saving.
+- Activity events record who made them.
+- Show/hide button on password fields in the web app and extension popup.
+
+### Changed
+
+- Every API endpoint except health, signup, login, and logout needs a login, and workspace data needs an `X-Workspace-Id` header.
+- New workspaces start with an empty profile instead of the demo one.
+- Existing 0.1.0 data is kept and goes to the first account that signs up. A copy of the old database is saved as `auto_form.before-accounts.db`.
+
+### Fixed
+
+- Buttons and form fields use their intended text sizes and a pointer cursor; a base style was overriding them.
+- Dialogs keep keyboard focus inside while open and return it when closed.
+
+### Security
+
+- Removed permissive CORS, which let any website open in the browser read the local API.
+
 ## [0.1.0] - 2026-12-21
 
 ### Added

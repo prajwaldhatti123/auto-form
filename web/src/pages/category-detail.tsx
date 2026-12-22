@@ -1,11 +1,12 @@
 import { useEffect, useState } from 'react';
 
-import { ArrowLeft, FileText, FolderKanban, Pencil, Plus, Trash2 } from 'lucide-react';
+import { ArrowLeft, Braces, FileText, FolderKanban, Pencil, Plus, Trash2 } from 'lucide-react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 
 import { CategoryDialog } from '@/components/category-dialog';
 import { CategoryFieldDialog } from '@/components/category-field-dialog';
 import { ConfirmDialog } from '@/components/confirm-dialog';
+import { JsonDialog } from '@/components/json-dialog';
 import { PageHeader } from '@/components/page-header';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -28,6 +29,7 @@ export function CategoryDetailPage() {
   const [error, setError] = useState<string | null>(null);
   const [notFound, setNotFound] = useState(false);
   const [reloadKey, setReloadKey] = useState(0);
+  const [jsonOpen, setJsonOpen] = useState(false);
   const [categoryDialogOpen, setCategoryDialogOpen] = useState(false);
   const [fieldDialogOpen, setFieldDialogOpen] = useState(false);
   const [editingField, setEditingField] = useState<CategoryField | null>(null);
@@ -191,6 +193,16 @@ export function CategoryDetailPage() {
                     type="button"
                     variant="outline"
                     size="sm"
+                    onClick={() => setJsonOpen(true)}
+                    aria-label="Edit as JSON"
+                  >
+                    <Braces aria-hidden="true" />
+                    <span className="hidden sm:inline">Edit as JSON</span>
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
                     onClick={() => setCategoryDialogOpen(true)}
                     aria-label="Edit category"
                   >
@@ -325,10 +337,22 @@ export function CategoryDetailPage() {
 
           <CategoryDialog
             open={categoryDialogOpen}
-            mode="edit"
             category={category}
             onClose={() => setCategoryDialogOpen(false)}
             onSaved={handleCategorySaved}
+          />
+
+          <JsonDialog
+            open={jsonOpen}
+            title={`Edit "${category.name}" as JSON`}
+            kind="category"
+            load={() => api.categoryJson(categoryId)}
+            submit={(text, dryRun) => api.saveCategoryJson(categoryId, text, dryRun)}
+            onClose={() => setJsonOpen(false)}
+            onSaved={() => {
+              setJsonOpen(false);
+              setReloadKey((key) => key + 1);
+            }}
           />
 
           <CategoryFieldDialog

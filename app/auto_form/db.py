@@ -3,16 +3,17 @@ from __future__ import annotations
 import json
 import os
 import re
+import shutil
 import sqlite3
 import uuid
 from contextlib import contextmanager
+from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Iterator
 
 from .profile_fields import (
     BUILTIN_PROFILE_FIELDS,
-    DEFAULT_PROFILE_VALUES,
     PROFILE_FIELD_TYPES,
 )
 
@@ -21,9 +22,27 @@ DATA_DIR = Path(os.environ.get("AUTO_FORM_DATA_DIR", BASE_DIR / "data")).resolve
 DB_PATH = DATA_DIR / "auto_form.db"
 UPLOADS_DIR = DATA_DIR / "uploads"
 
-_SCHEMA = """
+
+@dataclass(frozen=True)
+class Scope:
+    """The workspace a request works in, and who is making it.
+
+    Every query on workspace data takes a Scope, so data cannot be read or written
+    without saying whose it is.
+    """
+
+    workspace_id: str
+    username: str
+
+
+# Rows created before accounts existed carry this workspace id until the first account
+# signs up and takes them over (see accounts.create_user).
+UNCLAIMED_WORKSPACE_ID = ""
+
+_PROFILE_TABLE = """
 CREATE TABLE IF NOT EXISTS profile_fields (
-    key TEXT PRIMARY KEY,
+    workspace_id TEXT NOT NULL,
+    key TEXT NOT NULL,
     label TEXT NOT NULL,
     category TEXT NOT NULL,
     value TEXT NOT NULL DEFAULT '',
@@ -31,11 +50,43 @@ CREATE TABLE IF NOT EXISTS profile_fields (
     source_id TEXT,
     is_custom INTEGER NOT NULL DEFAULT 0,
     sort_order INTEGER NOT NULL DEFAULT 0,
-    updated_at TEXT NOT NULL
+    updated_at TEXT NOT NULL,
+    PRIMARY KEY (workspace_id, key)
+);
+"""
+
+_SCHEMA = _PROFILE_TABLE + """
+CREATE TABLE IF NOT EXISTS users (
+    id TEXT PRIMARY KEY,
+    username TEXT NOT NULL UNIQUE COLLATE NOCASE,
+    password_hash TEXT NOT NULL,
+    created_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS sessions (
+    token_hash TEXT PRIMARY KEY,
+    user_id TEXT NOT NULL,
+    created_at TEXT NOT NULL,
+    expires_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS workspaces (
+    id TEXT PRIMARY KEY,
+    name TEXT NOT NULL,
+    created_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS workspace_members (
+    workspace_id TEXT NOT NULL,
+    user_id TEXT NOT NULL,
+    role TEXT NOT NULL,
+    created_at TEXT NOT NULL,
+    PRIMARY KEY (workspace_id, user_id)
 );
 
 CREATE TABLE IF NOT EXISTS categories (
     id TEXT PRIMARY KEY,
+    workspace_id TEXT NOT NULL DEFAULT '',
     name TEXT NOT NULL,
     description TEXT NOT NULL DEFAULT '',
     sort_order INTEGER NOT NULL DEFAULT 0,
@@ -57,6 +108,7 @@ CREATE TABLE IF NOT EXISTS category_fields (
 
 CREATE TABLE IF NOT EXISTS data_sources (
     id TEXT PRIMARY KEY,
+    workspace_id TEXT NOT NULL DEFAULT '',
     name TEXT NOT NULL,
     original_filename TEXT NOT NULL,
     stored_filename TEXT NOT NULL,
@@ -73,6 +125,8 @@ CREATE TABLE IF NOT EXISTS data_sources (
 
 CREATE TABLE IF NOT EXISTS activity_events (
     id TEXT PRIMARY KEY,
+    workspace_id TEXT NOT NULL DEFAULT '',
+    username TEXT,
     event_type TEXT NOT NULL,
     title TEXT NOT NULL,
     description TEXT NOT NULL DEFAULT '',
@@ -152,6 +206,7 @@ def _row_to_activity(row: sqlite3.Row) -> dict[str, Any]:
 
     return {
         "id": row["id"],
+        "username": row["username"],
         "event_type": row["event_type"],
         "title": row["title"],
         "description": row["description"],
@@ -219,6 +274,7 @@ def _row_to_category_field(row: sqlite3.Row) -> dict[str, Any]:
 
 def _insert_activity(
     conn: sqlite3.Connection,
+    scope: Scope,
     event_type: str,
     title: str,
     description: str = "",
@@ -227,6 +283,7 @@ def _insert_activity(
 ) -> dict[str, Any]:
     event = {
         "id": uuid.uuid4().hex,
+        "username": scope.username or None,
         "event_type": event_type,
         "title": title,
         "description": description,
@@ -235,11 +292,14 @@ def _insert_activity(
     }
     conn.execute(
         """
-        INSERT INTO activity_events (id, event_type, title, description, metadata, created_at)
-        VALUES (?, ?, ?, ?, ?, ?)
+        INSERT INTO activity_events (
+            id, workspace_id, username, event_type, title, description, metadata, created_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
         """,
         (
             event["id"],
+            scope.workspace_id,
+            event["username"],
             event["event_type"],
             event["title"],
             event["description"],
@@ -271,6 +331,7 @@ def _next_category_field_key(conn: sqlite3.Connection, category_id: str, label: 
 def init_db() -> None:
     DATA_DIR.mkdir(parents=True, exist_ok=True)
     UPLOADS_DIR.mkdir(parents=True, exist_ok=True)
+    _backup_before_accounts()
 
     with _connect() as conn:
         conn.executescript(_SCHEMA)
@@ -292,31 +353,6 @@ def init_db() -> None:
                 conn.execute(
                     "UPDATE profile_fields SET type = ? WHERE key = ?", (field_type, key)
                 )
-
-        profile_count = conn.execute("SELECT COUNT(*) FROM profile_fields").fetchone()[0]
-        if profile_count == 0:
-            now = now_iso()
-            conn.executemany(
-                """
-                INSERT INTO profile_fields (
-                    key, label, category, value, type, source_id, is_custom, sort_order, updated_at
-                ) VALUES (?, ?, ?, ?, ?, NULL, 0, ?, ?)
-                """,
-                [
-                    (
-                        key,
-                        label,
-                        category,
-                        DEFAULT_PROFILE_VALUES.get(key, ""),
-                        field_type,
-                        index,
-                        now,
-                    )
-                    for index, (key, label, category, field_type) in enumerate(
-                        BUILTIN_PROFILE_FIELDS
-                    )
-                ],
-            )
 
         legacy_custom = conn.execute(
             "SELECT * FROM profile_fields WHERE is_custom = 1 ORDER BY sort_order"
@@ -372,45 +408,109 @@ def init_db() -> None:
                 next_order += 1
             conn.execute("DELETE FROM profile_fields WHERE is_custom = 1")
 
-        activity_count = conn.execute("SELECT COUNT(*) FROM activity_events").fetchone()[0]
-        if activity_count == 0:
-            _insert_activity(
-                conn,
-                "workspace.initialized",
-                "Workspace initialized",
-                "Default profile loaded and ready for form filling.",
-                {"profile_fields": len(BUILTIN_PROFILE_FIELDS)},
-            )
+        _add_workspace_columns(conn)
+
+
+def _add_workspace_columns(conn: sqlite3.Connection) -> None:
+    """Give data from before accounts existed a workspace column, left unclaimed."""
+
+    def columns(table: str) -> set[str]:
+        return {row["name"] for row in conn.execute(f"PRAGMA table_info({table})").fetchall()}
+
+    for table in ("categories", "data_sources", "activity_events"):
+        if "workspace_id" not in columns(table):
+            conn.execute(f"ALTER TABLE {table} ADD COLUMN workspace_id TEXT NOT NULL DEFAULT ''")
+    if "username" not in columns("activity_events"):
+        conn.execute("ALTER TABLE activity_events ADD COLUMN username TEXT")
+
+    if "workspace_id" not in columns("profile_fields"):
+        # The primary key changes from (key) to (workspace_id, key), which needs a rebuild.
+        copied = "key, label, category, value, type, source_id, is_custom, sort_order, updated_at"
+        conn.commit()
+        conn.execute("BEGIN IMMEDIATE")
+        conn.execute("ALTER TABLE profile_fields RENAME TO profile_fields_legacy")
+        conn.execute(_PROFILE_TABLE)
+        conn.execute(
+            f"INSERT INTO profile_fields (workspace_id, {copied}) "
+            f"SELECT '', {copied} FROM profile_fields_legacy"
+        )
+        conn.execute("DROP TABLE profile_fields_legacy")
+
+    conn.execute(
+        "CREATE INDEX IF NOT EXISTS idx_activity_workspace "
+        "ON activity_events (workspace_id, created_at)"
+    )
+
+
+def _backup_before_accounts() -> None:
+    """Keep a copy of a pre-accounts database before its tables are changed."""
+    backup = DB_PATH.with_name("auto_form.before-accounts.db")
+    if not DB_PATH.is_file() or backup.exists():
+        return
+    conn = sqlite3.connect(DB_PATH)
+    try:
+        columns = {row[1] for row in conn.execute("PRAGMA table_info(profile_fields)").fetchall()}
+    finally:
+        conn.close()
+    if columns and "workspace_id" not in columns:
+        shutil.copy2(DB_PATH, backup)
+
+
+def seed_profile(conn: sqlite3.Connection, workspace_id: str) -> None:
+    """Add any missing built-in profile fields to a workspace, with empty values."""
+    now = now_iso()
+    conn.executemany(
+        """
+        INSERT OR IGNORE INTO profile_fields (
+            workspace_id, key, label, category, value, type, is_custom, sort_order, updated_at
+        ) VALUES (?, ?, ?, ?, '', ?, 0, ?, ?)
+        """,
+        [
+            (workspace_id, key, label, category, field_type, index, now)
+            for index, (key, label, category, field_type) in enumerate(BUILTIN_PROFILE_FIELDS)
+        ],
+    )
 
 
 def log_activity(
+    scope: Scope,
     event_type: str,
     title: str,
     description: str = "",
     metadata: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     with _connect() as conn:
-        return _insert_activity(conn, event_type, title, description, metadata)
+        return _insert_activity(conn, scope, event_type, title, description, metadata)
 
 
-def list_activity(limit: int = 100) -> list[dict[str, Any]]:
+def list_activity(scope: Scope, limit: int = 100) -> list[dict[str, Any]]:
     with _connect() as conn:
         rows = conn.execute(
-            "SELECT * FROM activity_events ORDER BY created_at DESC, rowid DESC LIMIT ?",
-            (limit,),
+            "SELECT * FROM activity_events WHERE workspace_id = ? "
+            "ORDER BY created_at DESC, rowid DESC LIMIT ?",
+            (scope.workspace_id, limit),
         ).fetchall()
     return [_row_to_activity(row) for row in rows]
 
 
-def count_activity() -> int:
+def count_activity(scope: Scope) -> int:
     with _connect() as conn:
-        return int(conn.execute("SELECT COUNT(*) FROM activity_events").fetchone()[0])
+        return _count(conn, "activity_events", scope)
 
 
-def get_profile() -> dict[str, Any]:
+def _count(conn: sqlite3.Connection, table: str, scope: Scope, condition: str = "1 = 1") -> int:
+    row = conn.execute(
+        f"SELECT COUNT(*) FROM {table} WHERE workspace_id = ? AND {condition}",
+        (scope.workspace_id,),
+    ).fetchone()
+    return int(row[0])
+
+
+def get_profile(scope: Scope) -> dict[str, Any]:
     with _connect() as conn:
         rows = conn.execute(
-            f"{_PROFILE_SELECT} WHERE pf.is_custom = 0 ORDER BY pf.sort_order"
+            f"{_PROFILE_SELECT} WHERE pf.workspace_id = ? AND pf.is_custom = 0 ORDER BY pf.sort_order",
+            (scope.workspace_id,),
         ).fetchall()
 
     fields = [_row_to_profile_field(row) for row in rows]
@@ -418,19 +518,16 @@ def get_profile() -> dict[str, Any]:
     return {"fields": fields, "updated_at": updated_at}
 
 
-def get_profile_values() -> dict[str, str]:
-    return {field["key"]: field["value"] for field in get_profile()["fields"]}
-
-
-def update_profile(values: dict[str, str]) -> dict[str, Any]:
+def update_profile(scope: Scope, values: dict[str, str]) -> dict[str, Any]:
     if not values:
-        return get_profile()
+        return get_profile(scope)
 
     now = now_iso()
 
     with _connect() as conn:
         rows = conn.execute(
-            "SELECT key, label, value FROM profile_fields WHERE is_custom = 0"
+            "SELECT key, label, value FROM profile_fields WHERE workspace_id = ? AND is_custom = 0",
+            (scope.workspace_id,),
         ).fetchall()
         existing = {row["key"]: row["value"] for row in rows}
         labels = {row["key"]: row["label"] for row in rows}
@@ -443,13 +540,15 @@ def update_profile(values: dict[str, str]) -> dict[str, Any]:
 
         if changed:
             conn.executemany(
-                "UPDATE profile_fields SET value = ?, updated_at = ? WHERE key = ? AND is_custom = 0",
-                [(values[key], now, key) for key in changed],
+                "UPDATE profile_fields SET value = ?, updated_at = ? "
+                "WHERE workspace_id = ? AND key = ? AND is_custom = 0",
+                [(values[key], now, scope.workspace_id, key) for key in changed],
             )
             changed_labels = [labels[key] for key in changed]
             label_summary = ", ".join(changed_labels)
             _insert_activity(
                 conn,
+                scope,
                 "profile.updated",
                 "Profile updated",
                 f"Updated {len(changed)} field{'s' if len(changed) != 1 else ''}: {label_summary}",
@@ -457,20 +556,24 @@ def update_profile(values: dict[str, str]) -> dict[str, Any]:
                 now,
             )
 
-    return get_profile()
+    return get_profile(scope)
 
 
-def list_categories() -> list[dict[str, Any]]:
+def list_categories(scope: Scope) -> list[dict[str, Any]]:
     with _connect() as conn:
         rows = conn.execute(
-            f"{_CATEGORY_SELECT} ORDER BY c.sort_order, c.created_at"
+            f"{_CATEGORY_SELECT} WHERE c.workspace_id = ? ORDER BY c.sort_order, c.created_at",
+            (scope.workspace_id,),
         ).fetchall()
     return [_row_to_category_summary(row) for row in rows]
 
 
-def get_category(category_id: str) -> dict[str, Any] | None:
+def get_category(scope: Scope, category_id: str) -> dict[str, Any] | None:
     with _connect() as conn:
-        row = conn.execute(f"{_CATEGORY_SELECT} WHERE c.id = ?", (category_id,)).fetchone()
+        row = conn.execute(
+            f"{_CATEGORY_SELECT} WHERE c.id = ? AND c.workspace_id = ?",
+            (category_id, scope.workspace_id),
+        ).fetchone()
         if row is None:
             return None
         fields = [_row_to_category_field(field_row) for field_row in conn.execute(_CATEGORY_FIELD_SELECT, (category_id,)).fetchall()]
@@ -480,7 +583,14 @@ def get_category(category_id: str) -> dict[str, Any] | None:
     return category
 
 
-def create_category(*, name: str, description: str = "") -> dict[str, Any]:
+def create_category(
+    scope: Scope,
+    *,
+    name: str,
+    description: str = "",
+    fields: list[dict[str, Any]] | None = None,
+) -> dict[str, Any]:
+    """Create a category, optionally with starting fields (label, value, type)."""
     name = name.strip()
     description = description.strip()
     if not name:
@@ -490,24 +600,32 @@ def create_category(*, name: str, description: str = "") -> dict[str, Any]:
 
     with _connect() as conn:
         duplicate = conn.execute(
-            "SELECT 1 FROM categories WHERE LOWER(name) = LOWER(?)", (name,)
+            "SELECT 1 FROM categories WHERE workspace_id = ? AND LOWER(name) = LOWER(?)",
+            (scope.workspace_id, name),
         ).fetchone()
         if duplicate:
             raise ValueError("A category with this name already exists.")
 
         category_id = uuid.uuid4().hex
         next_order = int(
-            conn.execute("SELECT COALESCE(MAX(sort_order), -1) + 1 FROM categories").fetchone()[0]
+            conn.execute(
+                "SELECT COALESCE(MAX(sort_order), -1) + 1 FROM categories WHERE workspace_id = ?",
+                (scope.workspace_id,),
+            ).fetchone()[0]
         )
         conn.execute(
             """
-            INSERT INTO categories (id, name, description, sort_order, created_at, updated_at)
-            VALUES (?, ?, ?, ?, ?, ?)
+            INSERT INTO categories (
+                id, workspace_id, name, description, sort_order, created_at, updated_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?)
             """,
-            (category_id, name, description, next_order, now, now),
+            (category_id, scope.workspace_id, name, description, next_order, now, now),
         )
+        for index, field in enumerate(fields or []):
+            _insert_category_field(conn, category_id, field, index, now)
         _insert_activity(
             conn,
+            scope,
             "category.created",
             "Category created",
             f'Created category "{name}".',
@@ -515,15 +633,18 @@ def create_category(*, name: str, description: str = "") -> dict[str, Any]:
             now,
         )
 
-    category = get_category(category_id)
+    category = get_category(scope, category_id)
     if category is None:
         raise RuntimeError("Category was not stored")
     return category
 
 
-def update_category(category_id: str, changes: dict[str, Any]) -> dict[str, Any]:
+def update_category(scope: Scope, category_id: str, changes: dict[str, Any]) -> dict[str, Any]:
     with _connect() as conn:
-        row = conn.execute("SELECT * FROM categories WHERE id = ?", (category_id,)).fetchone()
+        row = conn.execute(
+            "SELECT * FROM categories WHERE id = ? AND workspace_id = ?",
+            (category_id, scope.workspace_id),
+        ).fetchone()
         if row is None:
             raise LookupError("Category not found.")
 
@@ -534,8 +655,9 @@ def update_category(category_id: str, changes: dict[str, Any]) -> dict[str, Any]
             if not name:
                 raise ValueError("Category name cannot be empty.")
             duplicate = conn.execute(
-                "SELECT 1 FROM categories WHERE LOWER(name) = LOWER(?) AND id != ?",
-                (name, category_id),
+                "SELECT 1 FROM categories "
+                "WHERE workspace_id = ? AND LOWER(name) = LOWER(?) AND id != ?",
+                (scope.workspace_id, name, category_id),
             ).fetchone()
             if duplicate:
                 raise ValueError("A category with this name already exists.")
@@ -554,6 +676,7 @@ def update_category(category_id: str, changes: dict[str, Any]) -> dict[str, Any]
             final_name = str(updates.get("name", row["name"]))
             _insert_activity(
                 conn,
+                scope,
                 "category.updated",
                 "Category updated",
                 f'Updated category "{final_name}".',
@@ -561,15 +684,110 @@ def update_category(category_id: str, changes: dict[str, Any]) -> dict[str, Any]
                 now,
             )
 
-    category = get_category(category_id)
+    category = get_category(scope, category_id)
     if category is None:
         raise LookupError("Category not found.")
     return category
 
 
-def delete_category(category_id: str) -> dict[str, Any] | None:
+def _insert_category_field(
+    conn: sqlite3.Connection, category_id: str, field: dict[str, Any], order: int, now: str
+) -> None:
+    conn.execute(
+        """
+        INSERT INTO category_fields (
+            category_id, key, label, value, type, source_id, sort_order, updated_at
+        ) VALUES (?, ?, ?, ?, ?, NULL, ?, ?)
+        """,
+        (
+            category_id,
+            _next_category_field_key(conn, category_id, field["label"]),
+            field["label"],
+            field["value"],
+            field["type"],
+            order,
+            now,
+        ),
+    )
+
+
+def replace_category(
+    scope: Scope,
+    category_id: str,
+    *,
+    name: str,
+    description: str,
+    fields: list[dict[str, Any]],
+) -> dict[str, Any]:
+    """Make a category match an edited document, in one transaction.
+
+    Fields carrying an existing `key` are updated in place, which keeps their linked
+    data source. Fields without one are added, and existing fields left out are removed.
+    """
+    now = now_iso()
+
     with _connect() as conn:
-        row = conn.execute("SELECT * FROM categories WHERE id = ?", (category_id,)).fetchone()
+        conn.execute("BEGIN IMMEDIATE")
+        row = conn.execute(
+            "SELECT name FROM categories WHERE id = ? AND workspace_id = ?",
+            (category_id, scope.workspace_id),
+        ).fetchone()
+        if row is None:
+            raise LookupError("Category not found.")
+        duplicate = conn.execute(
+            "SELECT 1 FROM categories WHERE workspace_id = ? AND LOWER(name) = LOWER(?) AND id != ?",
+            (scope.workspace_id, name, category_id),
+        ).fetchone()
+        if duplicate:
+            raise ValueError("A category with this name already exists.")
+
+        existing = {
+            item["key"]
+            for item in conn.execute(
+                "SELECT key FROM category_fields WHERE category_id = ?", (category_id,)
+            ).fetchall()
+        }
+        kept = {field["key"] for field in fields if field.get("key") in existing}
+        conn.executemany(
+            "DELETE FROM category_fields WHERE category_id = ? AND key = ?",
+            [(category_id, key) for key in existing - kept],
+        )
+        for index, field in enumerate(fields):
+            if field.get("key") in kept:
+                conn.execute(
+                    "UPDATE category_fields SET label = ?, value = ?, type = ?, sort_order = ?, "
+                    "updated_at = ? WHERE category_id = ? AND key = ?",
+                    (field["label"], field["value"], field["type"], index, now, category_id, field["key"]),
+                )
+            else:
+                _insert_category_field(conn, category_id, field, index, now)
+
+        conn.execute(
+            "UPDATE categories SET name = ?, description = ?, updated_at = ? WHERE id = ?",
+            (name, description, now, category_id),
+        )
+        _insert_activity(
+            conn,
+            scope,
+            "category.updated",
+            "Category edited as JSON",
+            f'Updated category "{name}" from JSON ({len(fields)} field{"s" if len(fields) != 1 else ""}).',
+            {"category_id": category_id, "fields": ["json"]},
+            now,
+        )
+
+    category = get_category(scope, category_id)
+    if category is None:
+        raise LookupError("Category not found.")
+    return category
+
+
+def delete_category(scope: Scope, category_id: str) -> dict[str, Any] | None:
+    with _connect() as conn:
+        row = conn.execute(
+            "SELECT * FROM categories WHERE id = ? AND workspace_id = ?",
+            (category_id, scope.workspace_id),
+        ).fetchone()
         if row is None:
             return None
         field_count = int(
@@ -584,6 +802,7 @@ def delete_category(category_id: str) -> dict[str, Any] | None:
         )
         _insert_activity(
             conn,
+            scope,
             "category.deleted",
             "Category deleted",
             f'Deleted category "{row["name"]}"{suffix}.',
@@ -592,15 +811,21 @@ def delete_category(category_id: str) -> dict[str, Any] | None:
     return {"id": category_id, "name": row["name"], "field_count": field_count}
 
 
-def _ensure_source_exists(conn: sqlite3.Connection, source_id: str | None) -> None:
+def _ensure_source_exists(
+    conn: sqlite3.Connection, scope: Scope, source_id: str | None
+) -> None:
     if source_id is None:
         return
-    row = conn.execute("SELECT 1 FROM data_sources WHERE id = ?", (source_id,)).fetchone()
+    row = conn.execute(
+        "SELECT 1 FROM data_sources WHERE id = ? AND workspace_id = ?",
+        (source_id, scope.workspace_id),
+    ).fetchone()
     if row is None:
         raise ValueError("Linked data source not found.")
 
 
 def create_category_field(
+    scope: Scope,
     category_id: str,
     *,
     label: str,
@@ -618,11 +843,12 @@ def create_category_field(
 
     with _connect() as conn:
         category_row = conn.execute(
-            "SELECT id, name FROM categories WHERE id = ?", (category_id,)
+            "SELECT id, name FROM categories WHERE id = ? AND workspace_id = ?",
+            (category_id, scope.workspace_id),
         ).fetchone()
         if category_row is None:
             raise LookupError("Category not found.")
-        _ensure_source_exists(conn, source_id)
+        _ensure_source_exists(conn, scope, source_id)
 
         key = _next_category_field_key(conn, category_id, label)
         next_order = int(
@@ -652,6 +878,7 @@ def create_category_field(
             description += f" Linked to {source_name}."
         _insert_activity(
             conn,
+            scope,
             "category.field.created",
             "Category field added",
             description,
@@ -666,18 +893,20 @@ def create_category_field(
             now,
         )
 
-    category = get_category(category_id)
+    category = get_category(scope, category_id)
     if category is None:
         raise LookupError("Category not found.")
     return category
 
 
 def update_category_field(
+    scope: Scope,
     category_id: str, key: str, changes: dict[str, Any]
 ) -> dict[str, Any]:
     with _connect() as conn:
         category_row = conn.execute(
-            "SELECT id, name FROM categories WHERE id = ?", (category_id,)
+            "SELECT id, name FROM categories WHERE id = ? AND workspace_id = ?",
+            (category_id, scope.workspace_id),
         ).fetchone()
         if category_row is None:
             raise LookupError("Category not found.")
@@ -703,7 +932,7 @@ def update_category_field(
             updates["type"] = field_type
         if "source_id" in changes:
             source_id = changes["source_id"]
-            _ensure_source_exists(conn, source_id)
+            _ensure_source_exists(conn, scope, source_id)
             updates["source_id"] = source_id
 
         if updates:
@@ -717,6 +946,7 @@ def update_category_field(
             final_source_id = updates.get("source_id", row["source_id"])
             _insert_activity(
                 conn,
+                scope,
                 "category.field.updated",
                 "Category field updated",
                 f'Updated {", ".join(updates)} for "{final_label}" in "{category_row["name"]}".',
@@ -731,16 +961,17 @@ def update_category_field(
                 now,
             )
 
-    category = get_category(category_id)
+    category = get_category(scope, category_id)
     if category is None:
         raise LookupError("Category not found.")
     return category
 
 
-def delete_category_field(category_id: str, key: str) -> dict[str, Any]:
+def delete_category_field(scope: Scope, category_id: str, key: str) -> dict[str, Any]:
     with _connect() as conn:
         category_row = conn.execute(
-            "SELECT id, name FROM categories WHERE id = ?", (category_id,)
+            "SELECT id, name FROM categories WHERE id = ? AND workspace_id = ?",
+            (category_id, scope.workspace_id),
         ).fetchone()
         if category_row is None:
             raise LookupError("Category not found.")
@@ -756,6 +987,7 @@ def delete_category_field(category_id: str, key: str) -> dict[str, Any]:
         )
         _insert_activity(
             conn,
+            scope,
             "category.field.deleted",
             "Category field deleted",
             f'Removed "{row["label"]}" from "{category_row["name"]}".',
@@ -767,27 +999,30 @@ def delete_category_field(category_id: str, key: str) -> dict[str, Any]:
             },
         )
 
-    category = get_category(category_id)
+    category = get_category(scope, category_id)
     if category is None:
         raise LookupError("Category not found.")
     return category
 
 
-def list_data_sources(limit: int | None = None) -> list[dict[str, Any]]:
-    query = "SELECT * FROM data_sources ORDER BY created_at DESC, rowid DESC"
-    params: tuple[Any, ...] = ()
+def list_data_sources(scope: Scope, limit: int | None = None) -> list[dict[str, Any]]:
+    query = "SELECT * FROM data_sources WHERE workspace_id = ? ORDER BY created_at DESC, rowid DESC"
+    params: tuple[Any, ...] = (scope.workspace_id,)
     if limit is not None:
         query += " LIMIT ?"
-        params = (limit,)
+        params = (*params, limit)
 
     with _connect() as conn:
         rows = conn.execute(query, params).fetchall()
     return [_row_to_source(row) for row in rows]
 
 
-def get_data_source(source_id: str) -> dict[str, Any] | None:
+def get_data_source(scope: Scope, source_id: str) -> dict[str, Any] | None:
     with _connect() as conn:
-        row = conn.execute("SELECT * FROM data_sources WHERE id = ?", (source_id,)).fetchone()
+        row = conn.execute(
+            "SELECT * FROM data_sources WHERE id = ? AND workspace_id = ?",
+            (source_id, scope.workspace_id),
+        ).fetchone()
         if row is None:
             return None
         linked = [
@@ -810,6 +1045,7 @@ def get_data_source(source_id: str) -> dict[str, Any] | None:
 
 
 def create_data_source(
+    scope: Scope,
     *,
     name: str,
     original_filename: str,
@@ -828,13 +1064,14 @@ def create_data_source(
         conn.execute(
             """
             INSERT INTO data_sources (
-                id, name, original_filename, stored_filename, extension, kind,
+                id, workspace_id, name, original_filename, stored_filename, extension, kind,
                 content_type, size_bytes, status, preview_text, char_count,
                 created_at, updated_at
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
             (
                 source_id,
+                scope.workspace_id,
                 name,
                 original_filename,
                 stored_filename,
@@ -850,15 +1087,18 @@ def create_data_source(
             ),
         )
 
-    source = get_data_source(source_id)
+    source = get_data_source(scope, source_id)
     if source is None:
         raise RuntimeError("Data source was not stored")
     return source
 
 
-def delete_data_source(source_id: str) -> dict[str, Any] | None:
+def delete_data_source(scope: Scope, source_id: str) -> dict[str, Any] | None:
     with _connect() as conn:
-        row = conn.execute("SELECT * FROM data_sources WHERE id = ?", (source_id,)).fetchone()
+        row = conn.execute(
+            "SELECT * FROM data_sources WHERE id = ? AND workspace_id = ?",
+            (source_id, scope.workspace_id),
+        ).fetchone()
         if row is None:
             return None
 
@@ -887,34 +1127,23 @@ def delete_data_source(source_id: str) -> dict[str, Any] | None:
     return source
 
 
-def get_overview() -> dict[str, Any]:
+def get_overview(scope: Scope) -> dict[str, Any]:
     with _connect() as conn:
-        data_sources = int(conn.execute("SELECT COUNT(*) FROM data_sources").fetchone()[0])
-        categories = int(conn.execute("SELECT COUNT(*) FROM categories").fetchone()[0])
-        fill_requests = int(
-            conn.execute(
-                "SELECT COUNT(*) FROM activity_events WHERE event_type = 'fill.completed'"
-            ).fetchone()[0]
-        )
-        activity_events = int(conn.execute("SELECT COUNT(*) FROM activity_events").fetchone()[0])
-        profile_total = int(
-            conn.execute("SELECT COUNT(*) FROM profile_fields WHERE is_custom = 0").fetchone()[0]
-        )
-        profile_filled = int(
-            conn.execute(
-                "SELECT COUNT(*) FROM profile_fields WHERE is_custom = 0 AND TRIM(value) != ''"
-            ).fetchone()[0]
-        )
+        stats = {
+            "data_sources": _count(conn, "data_sources", scope),
+            "categories": _count(conn, "categories", scope),
+            "profile_filled": _count(
+                conn, "profile_fields", scope, "is_custom = 0 AND TRIM(value) != ''"
+            ),
+            "profile_total": _count(conn, "profile_fields", scope, "is_custom = 0"),
+            "fill_requests": _count(
+                conn, "activity_events", scope, "event_type = 'fill.completed'"
+            ),
+            "activity_events": _count(conn, "activity_events", scope),
+        }
 
     return {
-        "stats": {
-            "data_sources": data_sources,
-            "categories": categories,
-            "profile_filled": profile_filled,
-            "profile_total": profile_total,
-            "fill_requests": fill_requests,
-            "activity_events": activity_events,
-        },
-        "recent_sources": list_data_sources(limit=4),
-        "recent_activity": list_activity(limit=6),
+        "stats": stats,
+        "recent_sources": list_data_sources(scope, limit=4),
+        "recent_activity": list_activity(scope, limit=6),
     }

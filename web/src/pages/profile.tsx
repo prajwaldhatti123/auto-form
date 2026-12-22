@@ -1,8 +1,9 @@
 import { useEffect, useMemo, useState } from 'react';
 
-import { ArrowRight, Check, FolderKanban, LoaderCircle, Save } from 'lucide-react';
+import { ArrowRight, Braces, Check, FolderKanban, LoaderCircle, Save } from 'lucide-react';
 import { Link } from 'react-router-dom';
 
+import { JsonDialog } from '@/components/json-dialog';
 import { PageHeader } from '@/components/page-header';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
@@ -27,6 +28,7 @@ export function ProfilePage() {
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
   const [saved, setSaved] = useState(false);
+  const [jsonOpen, setJsonOpen] = useState(false);
 
   useEffect(() => {
     let ignore = false;
@@ -130,6 +132,17 @@ export function ProfilePage() {
                 Discard
               </Button>
             )}
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => setJsonOpen(true)}
+              disabled={dirty || saving || fields.length === 0}
+              title={dirty ? 'Save or discard your changes first' : 'Edit all fields as JSON'}
+            >
+              <Braces aria-hidden="true" />
+              <span className="hidden sm:inline">Edit as JSON</span>
+              <span className="sm:hidden">JSON</span>
+            </Button>
             <Button type="button" onClick={handleSave} disabled={!dirty || saving}>
               {saving ? (
                 <LoaderCircle className="animate-spin" aria-hidden="true" />
@@ -272,6 +285,19 @@ export function ProfilePage() {
           </Card>
         </>
       )}
+
+      <JsonDialog
+        open={jsonOpen}
+        title="Edit profile as JSON"
+        kind="profile"
+        load={api.profileJson}
+        submit={api.saveProfileJson}
+        onClose={() => setJsonOpen(false)}
+        onSaved={() => {
+          setJsonOpen(false);
+          setReloadKey((key) => key + 1);
+        }}
+      />
     </div>
   );
 }

@@ -104,6 +104,53 @@ class CategoryListResponse(BaseModel):
 class CategoryCreateRequest(BaseModel):
     name: str = Field(min_length=1, max_length=60)
     description: str = Field(default="", max_length=240)
+    template_id: str | None = None
+
+
+class TemplateField(BaseModel):
+    label: str
+    type: FieldType
+    value: str = ""
+
+
+class CategoryTemplate(BaseModel):
+    id: str
+    group: str
+    name: str
+    description: str
+    fields: list[TemplateField]
+
+
+class CategoryTemplateListResponse(BaseModel):
+    items: list[CategoryTemplate]
+
+
+class JsonDocument(BaseModel):
+    text: str
+
+
+class JsonEditRequest(BaseModel):
+    text: str
+    dry_run: bool = Field(default=False, description="Check the text and list changes without saving.")
+
+
+class JsonProblem(BaseModel):
+    path: str = Field(description="Where the problem is, such as fields[2].value. Empty for syntax errors.")
+    message: str
+    line: int | None = None
+
+
+class JsonChange(BaseModel):
+    kind: Literal["added", "updated", "removed"]
+    label: str
+
+
+class JsonEditResponse(BaseModel):
+    valid: bool
+    saved: bool = False
+    errors: list[JsonProblem] = Field(default_factory=list)
+    changes: list[JsonChange] = Field(default_factory=list)
+    category_id: str | None = None
 
 
 class CategoryUpdateRequest(BaseModel):
@@ -150,6 +197,7 @@ class DataSourceListResponse(BaseModel):
 
 class ActivityEvent(BaseModel):
     id: str
+    username: str | None = None
     event_type: str
     title: str
     description: str
@@ -175,3 +223,53 @@ class OverviewResponse(BaseModel):
     stats: OverviewStats
     recent_sources: list[DataSourceSummary]
     recent_activity: list[ActivityEvent]
+
+
+class SignupRequest(BaseModel):
+    username: str = Field(min_length=3, max_length=32, pattern=r"^[A-Za-z0-9_.-]+$")
+    password: str = Field(min_length=8, max_length=128)
+
+
+class LoginRequest(BaseModel):
+    username: str = Field(max_length=32)
+    password: str = Field(max_length=128)
+
+
+class Workspace(BaseModel):
+    id: str
+    name: str
+    role: Literal["owner", "member"]
+    member_count: int
+
+
+class AccountResponse(BaseModel):
+    id: str
+    username: str
+    workspaces: list[Workspace]
+
+
+class TokenResponse(BaseModel):
+    token: str
+    account: AccountResponse
+
+
+class WorkspaceMember(BaseModel):
+    user_id: str
+    username: str
+    role: Literal["owner", "member"]
+    joined_at: str
+
+
+class WorkspaceDetail(BaseModel):
+    id: str
+    name: str
+    role: Literal["owner", "member"]
+    members: list[WorkspaceMember]
+
+
+class WorkspaceUpdateRequest(BaseModel):
+    name: str = Field(min_length=1, max_length=60)
+
+
+class MemberAddRequest(BaseModel):
+    username: str = Field(min_length=1, max_length=32)

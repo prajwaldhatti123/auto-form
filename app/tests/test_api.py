@@ -1,11 +1,11 @@
 from __future__ import annotations
 
 import pytest
-from fastapi.testclient import TestClient
+from conftest import signed_in_client
 
-from auto_form.main import WEB_DIST_DIR, app
+from auto_form.main import WEB_DIST_DIR
 
-client = TestClient(app)
+client = signed_in_client("api-tests", demo_profile=True)
 
 
 def test_health() -> None:
@@ -15,7 +15,7 @@ def test_health() -> None:
     assert response.json() == {
         "status": "ok",
         "service": "auto-form-app",
-        "version": "0.1.0",
+        "version": "0.2.0",
     }
 
 
@@ -38,7 +38,7 @@ def test_serves_built_react_app() -> None:
     assert '<div id="root"></div>' in demo.text
 
 
-def test_fill_endpoint_returns_hardcoded_suggestions() -> None:
+def test_fill_endpoint_returns_profile_suggestions() -> None:
     payload = {
         "url": "http://127.0.0.1:8000/demo",
         "title": "Auto Form demo",
@@ -95,15 +95,13 @@ def test_fill_endpoint_returns_hardcoded_suggestions() -> None:
     }
 
 
-def test_cors_allows_extension_origin() -> None:
-    response = client.options(
-        "/api/v1/fill",
-        headers={
-            "Origin": "chrome-extension://abcdefghijklmnopabcdefghijklmnop",
-            "Access-Control-Request-Method": "POST",
-            "Access-Control-Request-Headers": "content-type",
-        },
-    )
+def test_other_websites_cannot_read_responses() -> None:
+    origin = {"Origin": "https://evil.example"}
 
-    assert response.status_code == 200
-    assert response.headers["access-control-allow-origin"] == "*"
+    preflight = client.options(
+        "/api/v1/profile", headers={**origin, "Access-Control-Request-Method": "PUT"}
+    )
+    read = client.get("/api/v1/profile", headers=origin)
+
+    assert "access-control-allow-origin" not in preflight.headers
+    assert "access-control-allow-origin" not in read.headers

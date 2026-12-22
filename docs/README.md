@@ -1,13 +1,13 @@
 # Auto Form documentation
 
-Current version: **0.1.0** (see [CHANGELOG.md](../CHANGELOG.md)).
+Current version: **0.2.0** (see [CHANGELOG.md](../CHANGELOG.md)).
 
 ## Documentation map
 
 | Document | Covers |
 | --- | --- |
 | [README.md](../README.md) | Project overview, quick start, running the extension, API summary |
-| [Data model](data-model.md) | SQLite tables, field types, common profile fields, categories, category fields, document links, matching, activity events, migrations |
+| [Data model](data-model.md) | SQLite tables, accounts, workspaces, templates, JSON editing, field types, common profile fields, categories, category fields, document links, matching, activity events, migrations |
 | [Changelog](../CHANGELOG.md) | Version history in Keep a Changelog format |
 | [Research report](../reports/Chrome%20form%20autofill%20extension.md) | Background research and landscape notes |
 | Live OpenAPI docs | `http://localhost:5173/docs` in dev, or `http://127.0.0.1:8000/docs` when running the backend alone |

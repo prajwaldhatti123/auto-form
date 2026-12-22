@@ -4,6 +4,8 @@ export type FieldDescriptor = components['schemas']['FieldDescriptor'];
 export type FillSuggestion = components['schemas']['FillSuggestion'];
 export type FillRequest = components['schemas']['FillRequest'];
 export type FillResponse = components['schemas']['FillResponse'];
+export type Account = components['schemas']['AccountResponse'];
+export type TokenResponse = components['schemas']['TokenResponse'];
 export type CategorySummary = components['schemas']['CategorySummary'];
 
 export interface ScanResult {

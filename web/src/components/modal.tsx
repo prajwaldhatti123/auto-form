@@ -1,4 +1,4 @@
-import { useEffect, useId, type ReactNode } from 'react';
+import { useEffect, useId, useRef, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react';
 
 import { X } from 'lucide-react';
 
@@ -27,6 +27,53 @@ export function Modal({
   disableClose = false,
 }: ModalProps) {
   const titleId = useId();
+  const panel = useRef<HTMLDivElement>(null);
+
+  // Noted while rendering, because an autoFocus field takes focus before effects run.
+  const opener = useRef<Element | null>(null);
+  if (!open) {
+    opener.current = null;
+  } else if (!opener.current) {
+    opener.current = document.activeElement;
+  }
+
+  // Move focus into the dialog, and back to where it was when the dialog closes.
+  useEffect(() => {
+    if (!open) {
+      return;
+    }
+    const previous = opener.current;
+    const dialog = panel.current;
+    if (!dialog?.contains(document.activeElement)) {
+      dialog?.focus();
+    }
+    return () => {
+      if (!dialog?.isConnected && previous instanceof HTMLElement && previous.isConnected) {
+        previous.focus();
+      }
+    };
+  }, [open]);
+
+  function keepFocusInside(event: ReactKeyboardEvent<HTMLDivElement>) {
+    if (event.key !== 'Tab' || !panel.current) {
+      return;
+    }
+    const items = [
+      ...panel.current.querySelectorAll<HTMLElement>(
+        'a[href], button:enabled, input:enabled, select:enabled, textarea:enabled, summary',
+      ),
+    ].filter((item) => item.offsetParent !== null);
+    const first = items[0];
+    const last = items[items.length - 1];
+    const current = document.activeElement;
+    if (event.shiftKey && (current === first || current === panel.current)) {
+      event.preventDefault();
+      last?.focus();
+    } else if (!event.shiftKey && current === last) {
+      event.preventDefault();
+      first?.focus();
+    }
+  }
 
   useEffect(() => {
     if (!open) {
@@ -65,11 +112,14 @@ export function Modal({
         }}
       />
       <div
+        ref={panel}
         role="dialog"
+        tabIndex={-1}
+        onKeyDown={keepFocusInside}
         aria-modal="true"
         aria-labelledby={titleId}
         className={cn(
-          'modal-panel relative flex max-h-[90vh] w-full max-w-lg flex-col overflow-hidden rounded-t-2xl border border-border bg-card shadow-2xl sm:rounded-xl',
+          'modal-panel relative outline-none flex max-h-[90vh] w-full max-w-lg flex-col overflow-hidden rounded-t-2xl border border-border bg-card shadow-2xl sm:rounded-xl',
           className,
         )}
       >

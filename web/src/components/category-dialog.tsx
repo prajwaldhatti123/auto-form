@@ -1,6 +1,6 @@
 import { useEffect, useState, type FormEvent } from 'react';
 
-import { LoaderCircle, Plus, Save } from 'lucide-react';
+import { LoaderCircle, Save } from 'lucide-react';
 
 import { Modal } from '@/components/modal';
 import { Button } from '@/components/ui/button';
@@ -11,7 +11,6 @@ import { api, type CategoryDetail, type CategorySummary } from '@/lib/api';
 
 type CategoryDialogProps = {
   open: boolean;
-  mode: 'create' | 'edit';
   category: CategorySummary | null;
   onClose: () => void;
   onSaved: (category: CategoryDetail) => void;
@@ -19,7 +18,6 @@ type CategoryDialogProps = {
 
 export function CategoryDialog({
   open,
-  mode,
   category,
   onClose,
   onSaved,
@@ -33,17 +31,17 @@ export function CategoryDialog({
     if (!open) {
       return;
     }
-    setName(mode === 'edit' && category ? category.name : '');
-    setDescription(mode === 'edit' && category ? category.description : '');
+    setName(category?.name ?? '');
+    setDescription(category?.description ?? '');
     setError(null);
     setBusy(false);
-  }, [open, mode, category]);
+  }, [open, category]);
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const trimmedName = name.trim();
 
-    if (!trimmedName || busy) {
+    if (!category || !trimmedName || busy) {
       return;
     }
 
@@ -51,13 +49,7 @@ export function CategoryDialog({
     setError(null);
 
     try {
-      const response =
-        mode === 'create'
-          ? await api.createCategory({ name: trimmedName, description })
-          : await api.updateCategory(category ? category.id : '', {
-              name: trimmedName,
-              description,
-            });
+      const response = await api.updateCategory(category.id, { name: trimmedName, description });
       onSaved(response);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Could not save the category.');
@@ -70,7 +62,7 @@ export function CategoryDialog({
     <Modal
       open={open}
       onClose={onClose}
-      title={mode === 'create' ? 'New category' : 'Edit category'}
+      title="Edit category"
       description="Use categories for purpose-specific fields like job applications, visa applications, or tax filing."
       disableClose={busy}
       className="max-w-md"
@@ -82,12 +74,10 @@ export function CategoryDialog({
           <Button type="submit" form="category-form" disabled={!name.trim() || busy}>
             {busy ? (
               <LoaderCircle className="animate-spin" aria-hidden="true" />
-            ) : mode === 'create' ? (
-              <Plus aria-hidden="true" />
             ) : (
               <Save aria-hidden="true" />
             )}
-            {busy ? 'Saving…' : mode === 'create' ? 'Create category' : 'Save category'}
+            {busy ? 'Saving…' : 'Save category'}
           </Button>
         </>
       }

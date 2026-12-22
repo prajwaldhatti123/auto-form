@@ -21,6 +21,149 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/auth/signup": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Signup */
+        post: operations["signup_api_v1_auth_signup_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/auth/login": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Login */
+        post: operations["login_api_v1_auth_login_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/auth/token": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Login For Token
+         * @description Log in from the browser extension, which sends the token as a bearer header.
+         */
+        post: operations["login_for_token_api_v1_auth_token_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/auth/logout": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Logout */
+        post: operations["logout_api_v1_auth_logout_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/auth/me": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Me */
+        get: operations["me_api_v1_auth_me_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/workspace": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read Workspace */
+        get: operations["read_workspace_api_v1_workspace_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Edit Workspace */
+        patch: operations["edit_workspace_api_v1_workspace_patch"];
+        trace?: never;
+    };
+    "/api/v1/workspace/members": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Add Workspace Member */
+        post: operations["add_workspace_member_api_v1_workspace_members_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/workspace/members/{user_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Remove Workspace Member
+         * @description Owners can remove anyone else; members can remove themselves to leave.
+         */
+        delete: operations["remove_workspace_member_api_v1_workspace_members__user_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/overview": {
         parameters: {
             query?: never;
@@ -49,6 +192,93 @@ export interface paths {
         get: operations["read_profile_api_v1_profile_get"];
         /** Save Profile */
         put: operations["save_profile_api_v1_profile_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/profile/json": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read Profile Json */
+        get: operations["read_profile_json_api_v1_profile_json_get"];
+        /** Save Profile Json */
+        put: operations["save_profile_json_api_v1_profile_json_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/category-templates": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read Category Templates */
+        get: operations["read_category_templates_api_v1_category_templates_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/categories/example-json": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read Example Category Json */
+        get: operations["read_example_category_json_api_v1_categories_example_json_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/categories/json": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Create Category From Json */
+        post: operations["create_category_from_json_api_v1_categories_json_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/categories/{category_id}/json": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read Category Json */
+        get: operations["read_category_json_api_v1_categories__category_id__json_get"];
+        /** Save Category Json */
+        put: operations["save_category_json_api_v1_categories__category_id__json_put"];
         post?: never;
         delete?: never;
         options?: never;
@@ -219,10 +449,21 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /** AccountResponse */
+        AccountResponse: {
+            /** Id */
+            id: string;
+            /** Username */
+            username: string;
+            /** Workspaces */
+            workspaces: components["schemas"]["Workspace"][];
+        };
         /** ActivityEvent */
         ActivityEvent: {
             /** Id */
             id: string;
+            /** Username */
+            username?: string | null;
             /** Event Type */
             event_type: string;
             /** Title */
@@ -262,6 +503,8 @@ export interface components {
              * @default
              */
             description: string;
+            /** Template Id */
+            template_id?: string | null;
         };
         /** CategoryDetail */
         CategoryDetail: {
@@ -351,6 +594,24 @@ export interface components {
             created_at: string;
             /** Updated At */
             updated_at: string;
+        };
+        /** CategoryTemplate */
+        CategoryTemplate: {
+            /** Id */
+            id: string;
+            /** Group */
+            group: string;
+            /** Name */
+            name: string;
+            /** Description */
+            description: string;
+            /** Fields */
+            fields: components["schemas"]["TemplateField"][];
+        };
+        /** CategoryTemplateListResponse */
+        CategoryTemplateListResponse: {
+            /** Items */
+            items: components["schemas"]["CategoryTemplate"][];
         };
         /** CategoryUpdateRequest */
         CategoryUpdateRequest: {
@@ -512,6 +773,72 @@ export interface components {
             /** Version */
             version: string;
         };
+        /** JsonChange */
+        JsonChange: {
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "added" | "updated" | "removed";
+            /** Label */
+            label: string;
+        };
+        /** JsonDocument */
+        JsonDocument: {
+            /** Text */
+            text: string;
+        };
+        /** JsonEditRequest */
+        JsonEditRequest: {
+            /** Text */
+            text: string;
+            /**
+             * Dry Run
+             * @description Check the text and list changes without saving.
+             * @default false
+             */
+            dry_run: boolean;
+        };
+        /** JsonEditResponse */
+        JsonEditResponse: {
+            /** Valid */
+            valid: boolean;
+            /**
+             * Saved
+             * @default false
+             */
+            saved: boolean;
+            /** Errors */
+            errors?: components["schemas"]["JsonProblem"][];
+            /** Changes */
+            changes?: components["schemas"]["JsonChange"][];
+            /** Category Id */
+            category_id?: string | null;
+        };
+        /** JsonProblem */
+        JsonProblem: {
+            /**
+             * Path
+             * @description Where the problem is, such as fields[2].value. Empty for syntax errors.
+             */
+            path: string;
+            /** Message */
+            message: string;
+            /** Line */
+            line?: number | null;
+        };
+        /** LoginRequest */
+        LoginRequest: {
+            /** Username */
+            username: string;
+            /** Password */
+            password: string;
+        };
+        /** MemberAddRequest */
+        MemberAddRequest: {
+            /** Username */
+            username: string;
+        };
         /** OverviewResponse */
         OverviewResponse: {
             stats: components["schemas"]["OverviewStats"];
@@ -572,6 +899,34 @@ export interface components {
                 [key: string]: string;
             };
         };
+        /** SignupRequest */
+        SignupRequest: {
+            /** Username */
+            username: string;
+            /** Password */
+            password: string;
+        };
+        /** TemplateField */
+        TemplateField: {
+            /** Label */
+            label: string;
+            /**
+             * Type
+             * @enum {string}
+             */
+            type: "text" | "email" | "phone" | "url" | "long_text" | "number" | "date";
+            /**
+             * Value
+             * @default
+             */
+            value: string;
+        };
+        /** TokenResponse */
+        TokenResponse: {
+            /** Token */
+            token: string;
+            account: components["schemas"]["AccountResponse"];
+        };
         /** ValidationError */
         ValidationError: {
             /** Location */
@@ -584,6 +939,53 @@ export interface components {
             input?: unknown;
             /** Context */
             ctx?: Record<string, never>;
+        };
+        /** Workspace */
+        Workspace: {
+            /** Id */
+            id: string;
+            /** Name */
+            name: string;
+            /**
+             * Role
+             * @enum {string}
+             */
+            role: "owner" | "member";
+            /** Member Count */
+            member_count: number;
+        };
+        /** WorkspaceDetail */
+        WorkspaceDetail: {
+            /** Id */
+            id: string;
+            /** Name */
+            name: string;
+            /**
+             * Role
+             * @enum {string}
+             */
+            role: "owner" | "member";
+            /** Members */
+            members: components["schemas"]["WorkspaceMember"][];
+        };
+        /** WorkspaceMember */
+        WorkspaceMember: {
+            /** User Id */
+            user_id: string;
+            /** Username */
+            username: string;
+            /**
+             * Role
+             * @enum {string}
+             */
+            role: "owner" | "member";
+            /** Joined At */
+            joined_at: string;
+        };
+        /** WorkspaceUpdateRequest */
+        WorkspaceUpdateRequest: {
+            /** Name */
+            name: string;
         };
     };
     responses: never;
@@ -614,10 +1016,296 @@ export interface operations {
             };
         };
     };
-    overview_api_v1_overview_get: {
+    signup_api_v1_auth_signup_post: {
         parameters: {
             query?: never;
             header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SignupRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AccountResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    login_api_v1_auth_login_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LoginRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AccountResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    login_for_token_api_v1_auth_token_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LoginRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TokenResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    logout_api_v1_auth_logout_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    me_api_v1_auth_me_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AccountResponse"];
+                };
+            };
+        };
+    };
+    read_workspace_api_v1_workspace_get: {
+        parameters: {
+            query?: {
+                /** @description Alternative to X-Workspace-Id, for GET links only. */
+                workspace_id?: string | null;
+            };
+            header?: {
+                "x-workspace-id"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkspaceDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    edit_workspace_api_v1_workspace_patch: {
+        parameters: {
+            query?: {
+                /** @description Alternative to X-Workspace-Id, for GET links only. */
+                workspace_id?: string | null;
+            };
+            header?: {
+                "x-workspace-id"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WorkspaceUpdateRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkspaceDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    add_workspace_member_api_v1_workspace_members_post: {
+        parameters: {
+            query?: {
+                /** @description Alternative to X-Workspace-Id, for GET links only. */
+                workspace_id?: string | null;
+            };
+            header?: {
+                "x-workspace-id"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MemberAddRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkspaceDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    remove_workspace_member_api_v1_workspace_members__user_id__delete: {
+        parameters: {
+            query?: {
+                /** @description Alternative to X-Workspace-Id, for GET links only. */
+                workspace_id?: string | null;
+            };
+            header?: {
+                "x-workspace-id"?: string | null;
+            };
+            path: {
+                user_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    overview_api_v1_overview_get: {
+        parameters: {
+            query?: {
+                /** @description Alternative to X-Workspace-Id, for GET links only. */
+                workspace_id?: string | null;
+            };
+            header?: {
+                "x-workspace-id"?: string | null;
+            };
             path?: never;
             cookie?: never;
         };
@@ -632,12 +1320,26 @@ export interface operations {
                     "application/json": components["schemas"]["OverviewResponse"];
                 };
             };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
         };
     };
     read_profile_api_v1_profile_get: {
         parameters: {
-            query?: never;
-            header?: never;
+            query?: {
+                /** @description Alternative to X-Workspace-Id, for GET links only. */
+                workspace_id?: string | null;
+            };
+            header?: {
+                "x-workspace-id"?: string | null;
+            };
             path?: never;
             cookie?: never;
         };
@@ -652,12 +1354,26 @@ export interface operations {
                     "application/json": components["schemas"]["ProfileResponse"];
                 };
             };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
         };
     };
     save_profile_api_v1_profile_put: {
         parameters: {
-            query?: never;
-            header?: never;
+            query?: {
+                /** @description Alternative to X-Workspace-Id, for GET links only. */
+                workspace_id?: string | null;
+            };
+            header?: {
+                "x-workspace-id"?: string | null;
+            };
             path?: never;
             cookie?: never;
         };
@@ -687,7 +1403,79 @@ export interface operations {
             };
         };
     };
-    read_categories_api_v1_categories_get: {
+    read_profile_json_api_v1_profile_json_get: {
+        parameters: {
+            query?: {
+                /** @description Alternative to X-Workspace-Id, for GET links only. */
+                workspace_id?: string | null;
+            };
+            header?: {
+                "x-workspace-id"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["JsonDocument"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    save_profile_json_api_v1_profile_json_put: {
+        parameters: {
+            query?: {
+                /** @description Alternative to X-Workspace-Id, for GET links only. */
+                workspace_id?: string | null;
+            };
+            header?: {
+                "x-workspace-id"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["JsonEditRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["JsonEditResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    read_category_templates_api_v1_category_templates_get: {
         parameters: {
             query?: never;
             header?: never;
@@ -702,15 +1490,188 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
+                    "application/json": components["schemas"]["CategoryTemplateListResponse"];
+                };
+            };
+        };
+    };
+    read_example_category_json_api_v1_categories_example_json_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["JsonDocument"];
+                };
+            };
+        };
+    };
+    create_category_from_json_api_v1_categories_json_post: {
+        parameters: {
+            query?: {
+                /** @description Alternative to X-Workspace-Id, for GET links only. */
+                workspace_id?: string | null;
+            };
+            header?: {
+                "x-workspace-id"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["JsonEditRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["JsonEditResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    read_category_json_api_v1_categories__category_id__json_get: {
+        parameters: {
+            query?: {
+                /** @description Alternative to X-Workspace-Id, for GET links only. */
+                workspace_id?: string | null;
+            };
+            header?: {
+                "x-workspace-id"?: string | null;
+            };
+            path: {
+                category_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["JsonDocument"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    save_category_json_api_v1_categories__category_id__json_put: {
+        parameters: {
+            query?: {
+                /** @description Alternative to X-Workspace-Id, for GET links only. */
+                workspace_id?: string | null;
+            };
+            header?: {
+                "x-workspace-id"?: string | null;
+            };
+            path: {
+                category_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["JsonEditRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["JsonEditResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    read_categories_api_v1_categories_get: {
+        parameters: {
+            query?: {
+                /** @description Alternative to X-Workspace-Id, for GET links only. */
+                workspace_id?: string | null;
+            };
+            header?: {
+                "x-workspace-id"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
                     "application/json": components["schemas"]["CategoryListResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };
     };
     add_category_api_v1_categories_post: {
         parameters: {
-            query?: never;
-            header?: never;
+            query?: {
+                /** @description Alternative to X-Workspace-Id, for GET links only. */
+                workspace_id?: string | null;
+            };
+            header?: {
+                "x-workspace-id"?: string | null;
+            };
             path?: never;
             cookie?: never;
         };
@@ -742,8 +1703,13 @@ export interface operations {
     };
     read_category_api_v1_categories__category_id__get: {
         parameters: {
-            query?: never;
-            header?: never;
+            query?: {
+                /** @description Alternative to X-Workspace-Id, for GET links only. */
+                workspace_id?: string | null;
+            };
+            header?: {
+                "x-workspace-id"?: string | null;
+            };
             path: {
                 category_id: string;
             };
@@ -773,8 +1739,13 @@ export interface operations {
     };
     remove_category_api_v1_categories__category_id__delete: {
         parameters: {
-            query?: never;
-            header?: never;
+            query?: {
+                /** @description Alternative to X-Workspace-Id, for GET links only. */
+                workspace_id?: string | null;
+            };
+            header?: {
+                "x-workspace-id"?: string | null;
+            };
             path: {
                 category_id: string;
             };
@@ -802,8 +1773,13 @@ export interface operations {
     };
     edit_category_api_v1_categories__category_id__patch: {
         parameters: {
-            query?: never;
-            header?: never;
+            query?: {
+                /** @description Alternative to X-Workspace-Id, for GET links only. */
+                workspace_id?: string | null;
+            };
+            header?: {
+                "x-workspace-id"?: string | null;
+            };
             path: {
                 category_id: string;
             };
@@ -837,8 +1813,13 @@ export interface operations {
     };
     add_category_field_api_v1_categories__category_id__fields_post: {
         parameters: {
-            query?: never;
-            header?: never;
+            query?: {
+                /** @description Alternative to X-Workspace-Id, for GET links only. */
+                workspace_id?: string | null;
+            };
+            header?: {
+                "x-workspace-id"?: string | null;
+            };
             path: {
                 category_id: string;
             };
@@ -872,8 +1853,13 @@ export interface operations {
     };
     remove_category_field_api_v1_categories__category_id__fields__key__delete: {
         parameters: {
-            query?: never;
-            header?: never;
+            query?: {
+                /** @description Alternative to X-Workspace-Id, for GET links only. */
+                workspace_id?: string | null;
+            };
+            header?: {
+                "x-workspace-id"?: string | null;
+            };
             path: {
                 category_id: string;
                 key: string;
@@ -904,8 +1890,13 @@ export interface operations {
     };
     edit_category_field_api_v1_categories__category_id__fields__key__patch: {
         parameters: {
-            query?: never;
-            header?: never;
+            query?: {
+                /** @description Alternative to X-Workspace-Id, for GET links only. */
+                workspace_id?: string | null;
+            };
+            header?: {
+                "x-workspace-id"?: string | null;
+            };
             path: {
                 category_id: string;
                 key: string;
@@ -940,8 +1931,13 @@ export interface operations {
     };
     read_data_sources_api_v1_data_sources_get: {
         parameters: {
-            query?: never;
-            header?: never;
+            query?: {
+                /** @description Alternative to X-Workspace-Id, for GET links only. */
+                workspace_id?: string | null;
+            };
+            header?: {
+                "x-workspace-id"?: string | null;
+            };
             path?: never;
             cookie?: never;
         };
@@ -956,12 +1952,26 @@ export interface operations {
                     "application/json": components["schemas"]["DataSourceListResponse"];
                 };
             };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
         };
     };
     upload_data_source_api_v1_data_sources_post: {
         parameters: {
-            query?: never;
-            header?: never;
+            query?: {
+                /** @description Alternative to X-Workspace-Id, for GET links only. */
+                workspace_id?: string | null;
+            };
+            header?: {
+                "x-workspace-id"?: string | null;
+            };
             path?: never;
             cookie?: never;
         };
@@ -993,8 +2003,13 @@ export interface operations {
     };
     read_data_source_api_v1_data_sources__source_id__get: {
         parameters: {
-            query?: never;
-            header?: never;
+            query?: {
+                /** @description Alternative to X-Workspace-Id, for GET links only. */
+                workspace_id?: string | null;
+            };
+            header?: {
+                "x-workspace-id"?: string | null;
+            };
             path: {
                 source_id: string;
             };
@@ -1024,8 +2039,13 @@ export interface operations {
     };
     remove_data_source_api_v1_data_sources__source_id__delete: {
         parameters: {
-            query?: never;
-            header?: never;
+            query?: {
+                /** @description Alternative to X-Workspace-Id, for GET links only. */
+                workspace_id?: string | null;
+            };
+            header?: {
+                "x-workspace-id"?: string | null;
+            };
             path: {
                 source_id: string;
             };
@@ -1053,8 +2073,13 @@ export interface operations {
     };
     download_data_source_api_v1_data_sources__source_id__download_get: {
         parameters: {
-            query?: never;
-            header?: never;
+            query?: {
+                /** @description Alternative to X-Workspace-Id, for GET links only. */
+                workspace_id?: string | null;
+            };
+            header?: {
+                "x-workspace-id"?: string | null;
+            };
             path: {
                 source_id: string;
             };
@@ -1086,8 +2111,12 @@ export interface operations {
         parameters: {
             query?: {
                 limit?: number;
+                /** @description Alternative to X-Workspace-Id, for GET links only. */
+                workspace_id?: string | null;
             };
-            header?: never;
+            header?: {
+                "x-workspace-id"?: string | null;
+            };
             path?: never;
             cookie?: never;
         };
@@ -1115,8 +2144,13 @@ export interface operations {
     };
     fill_api_v1_fill_post: {
         parameters: {
-            query?: never;
-            header?: never;
+            query?: {
+                /** @description Alternative to X-Workspace-Id, for GET links only. */
+                workspace_id?: string | null;
+            };
+            header?: {
+                "x-workspace-id"?: string | null;
+            };
             path?: never;
             cookie?: never;
         };

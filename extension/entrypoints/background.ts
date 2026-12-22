@@ -1,6 +1,6 @@
 import { browser } from 'wxt/browser';
 
-import { DEFAULT_SERVER_URL, SERVER_URL_STORAGE_KEY } from '../lib/constants';
+import { apiFetch, errorDetail, getConnection } from '../lib/api';
 import type {
   ApplyResult,
   FillRequest,
@@ -9,17 +9,6 @@ import type {
   ScanAndFillResult,
   ScanResult,
 } from '../lib/contracts';
-
-async function getServerUrl(): Promise<string> {
-  const stored = await browser.storage.local.get(SERVER_URL_STORAGE_KEY);
-  const value: unknown = stored[SERVER_URL_STORAGE_KEY];
-
-  if (typeof value === 'string' && value.trim()) {
-    return value.trim().replace(/\/+$/, '');
-  }
-
-  return DEFAULT_SERVER_URL;
-}
 
 async function scanTab(tabId: number): Promise<ScanResult | null> {
   try {
@@ -45,6 +34,11 @@ async function scanTab(tabId: number): Promise<ScanResult | null> {
 }
 
 async function scanAndFill(categoryId?: string | null): Promise<ScanAndFillResult> {
+  const connection = await getConnection();
+  if (!connection.token || !connection.workspaceId) {
+    return { ok: false, error: 'Log in and choose a workspace first.' };
+  }
+
   const [tab] = await browser.tabs.query({ active: true, currentWindow: true });
 
   if (!tab?.id) {
@@ -68,7 +62,6 @@ async function scanAndFill(categoryId?: string | null): Promise<ScanAndFillResul
     };
   }
 
-  const serverUrl = await getServerUrl();
   const request: FillRequest = {
     url: scan.url,
     title: scan.title,
@@ -78,30 +71,17 @@ async function scanAndFill(categoryId?: string | null): Promise<ScanAndFillResul
 
   let fillResponse: FillResponse;
   try {
-    const response = await fetch(`${serverUrl}/api/v1/fill`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(request),
-    });
+    const response = await apiFetch(connection, '/api/v1/fill', request);
 
     if (!response.ok) {
-      let detail = `Auto Form app responded with HTTP ${response.status}.`;
-      try {
-        const body = (await response.json()) as { detail?: unknown };
-        if (typeof body.detail === 'string') {
-          detail = body.detail;
-        }
-      } catch {
-        detail = `Auto Form app responded with HTTP ${response.status}.`;
-      }
-      return { ok: false, error: detail };
+      return { ok: false, error: await errorDetail(response) };
     }
 
     fillResponse = (await response.json()) as FillResponse;
   } catch {
     return {
       ok: false,
-      error: `Could not reach the Auto Form app at ${serverUrl}. Is it running and reachable?`,
+      error: `Could not reach the Auto Form app at ${connection.serverUrl}. Is it running and reachable?`,
     };
   }
 

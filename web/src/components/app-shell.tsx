@@ -2,14 +2,17 @@ import { useEffect, useState } from 'react';
 
 import {
   Activity,
+  ArrowLeftRight,
   ChevronRight,
   ClipboardCheck,
   Database,
   ExternalLink,
   FolderKanban,
   LayoutDashboard,
+  LogOut,
   Menu,
   UserRound,
+  Users,
   X,
   type LucideIcon,
 } from 'lucide-react';
@@ -20,6 +23,7 @@ import { LogoMark } from '@/components/logo';
 import { PageHeaderSlotProvider } from '@/components/page-header-slot';
 import { ThemeToggle } from '@/components/theme-toggle';
 import { Button } from '@/components/ui/button';
+import { useSession } from '@/lib/session';
 import { cn } from '@/lib/utils';
 
 type NavItem = {
@@ -36,6 +40,7 @@ const navSections: { label: string; items: NavItem[] }[] = [
       { to: '/', label: 'Overview', icon: LayoutDashboard, end: true },
       { to: '/data-sources', label: 'Data sources', icon: Database },
       { to: '/activity', label: 'Activity', icon: Activity },
+      { to: '/workspace', label: 'Members', icon: Users },
     ],
   },
   {
@@ -55,10 +60,12 @@ const pageLabels: Record<string, string> = {
   '/categories': 'Categories',
   '/activity': 'Activity',
   '/demo': 'Test form',
+  '/workspace': 'Members',
 };
 
 export function AppShell() {
   const location = useLocation();
+  const { account, workspace, leaveWorkspace, logout } = useSession();
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [pageHeaderSlot, setPageHeaderSlot] = useState<HTMLDivElement | null>(null);
 
@@ -96,7 +103,7 @@ export function AppShell() {
                 Auto Form
               </p>
               <p className="truncate text-[11px] leading-tight text-muted-foreground">
-                Personal workspace
+                {workspace?.name}
               </p>
             </div>
           </NavLink>
@@ -155,14 +162,33 @@ export function AppShell() {
             <span>API docs</span>
             <ExternalLink className="size-3.5" aria-hidden="true" />
           </a>
-          <div className="mt-1 flex items-center gap-2.5 rounded-md px-2.5 py-2">
-            <span className="flex size-7 shrink-0 items-center justify-center rounded-md border border-border bg-background text-[10px] font-semibold text-foreground">
-              AF
+          {account && account.workspaces.length > 1 && (
+            <button
+              type="button"
+              onClick={leaveWorkspace}
+              className="flex h-8 w-full items-center justify-between rounded-md px-2.5 text-xs text-muted-foreground transition-colors hover:bg-foreground/[0.04] hover:text-foreground"
+            >
+              <span>Switch workspace</span>
+              <ArrowLeftRight className="size-3.5" aria-hidden="true" />
+            </button>
+          )}
+          <div className="mt-1 flex items-center gap-2.5 rounded-md py-1 pl-2.5">
+            <span className="flex size-7 shrink-0 items-center justify-center rounded-md border border-border bg-background text-[10px] font-semibold uppercase text-foreground">
+              {account?.username.slice(0, 2)}
             </span>
-            <div className="min-w-0">
-              <p className="truncate text-xs font-medium text-foreground">Local workspace</p>
-              <p className="truncate text-[11px] text-muted-foreground">Stored on this machine</p>
-            </div>
+            <p className="min-w-0 flex-1 truncate text-xs font-medium text-foreground">
+              {account?.username}
+            </p>
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon-sm"
+              onClick={() => void logout()}
+              aria-label="Log out"
+              title="Log out"
+            >
+              <LogOut aria-hidden="true" />
+            </Button>
           </div>
         </div>
       </aside>
@@ -181,7 +207,7 @@ export function AppShell() {
               <Menu aria-hidden="true" />
             </Button>
             <div className="hidden min-w-0 items-center gap-1.5 text-[13px] sm:flex">
-              <span className="text-muted-foreground">Workspace</span>
+              <span className="max-w-[200px] truncate text-muted-foreground">{workspace?.name}</span>
               <ChevronRight className="size-3.5 text-muted-foreground/60" aria-hidden="true" />
               <span className="truncate font-medium text-foreground">{currentLabel}</span>
             </div>

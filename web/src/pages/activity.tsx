@@ -190,6 +190,7 @@ export function ActivityPage() {
                   </div>
                   <p className="mt-0.5 text-xs leading-relaxed text-muted-foreground">
                     {event.description}
+                    {event.username && ` · ${event.username}`}
                   </p>
                 </div>
               </div>

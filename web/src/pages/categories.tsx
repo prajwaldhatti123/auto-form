@@ -1,16 +1,18 @@
 import { useEffect, useState } from 'react';
 
-import { FolderKanban, Pencil, Plus, RefreshCw, Trash2 } from 'lucide-react';
+import { Braces, FolderKanban, Pencil, Plus, RefreshCw, Trash2 } from 'lucide-react';
 import { Link, useNavigate } from 'react-router-dom';
 
 import { CategoryDialog } from '@/components/category-dialog';
 import { ConfirmDialog } from '@/components/confirm-dialog';
+import { JsonDialog } from '@/components/json-dialog';
+import { NewCategoryDialog } from '@/components/new-category-dialog';
 import { PageHeader } from '@/components/page-header';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { Skeleton } from '@/components/ui/skeleton';
-import { api, type CategoryDetail, type CategorySummary } from '@/lib/api';
+import { api, type CategorySummary } from '@/lib/api';
 import { relativeTime } from '@/lib/format';
 import { cn } from '@/lib/utils';
 
@@ -21,7 +23,8 @@ export function CategoriesPage() {
   const [error, setError] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
   const [reloadKey, setReloadKey] = useState(0);
-  const [dialogOpen, setDialogOpen] = useState(false);
+  const [createOpen, setCreateOpen] = useState(false);
+  const [jsonOpen, setJsonOpen] = useState(false);
   const [editingCategory, setEditingCategory] = useState<CategorySummary | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<CategorySummary | null>(null);
   const [deleting, setDeleting] = useState(false);
@@ -55,26 +58,18 @@ export function CategoriesPage() {
   }, [reloadKey]);
 
   function openCreateDialog() {
-    setEditingCategory(null);
     setActionError(null);
-    setDialogOpen(true);
+    setCreateOpen(true);
   }
 
   function openEditDialog(category: CategorySummary) {
     setEditingCategory(category);
     setActionError(null);
-    setDialogOpen(true);
   }
 
-  function handleSaved(category: CategoryDetail) {
-    const wasEditing = Boolean(editingCategory);
-    setDialogOpen(false);
+  function handleEdited() {
     setEditingCategory(null);
-    if (wasEditing) {
-      setReloadKey((key) => key + 1);
-    } else {
-      navigate(`/categories/${category.id}`);
-    }
+    setReloadKey((key) => key + 1);
   }
 
   async function handleDelete() {
@@ -114,6 +109,11 @@ export function CategoriesPage() {
               className="hidden sm:inline-flex"
             >
               <RefreshCw className={cn(loading && 'animate-spin')} aria-hidden="true" />
+            </Button>
+            <Button type="button" variant="outline" onClick={() => setJsonOpen(true)}>
+              <Braces aria-hidden="true" />
+              <span className="hidden sm:inline">Paste JSON</span>
+              <span className="sm:hidden">JSON</span>
             </Button>
             <Button type="button" onClick={openCreateDialog}>
               <Plus aria-hidden="true" />
@@ -174,8 +174,8 @@ export function CategoriesPage() {
           </span>
           <h2 className="mt-4 text-sm font-semibold text-foreground">No categories yet</h2>
           <p className="mt-1 max-w-sm text-[13px] leading-relaxed text-muted-foreground">
-            Keep purpose-specific fields separate from your common profile. Create categories like
-            Job application, Visa application, or Tax filing.
+            Keep purpose-specific fields separate from your common profile. Start from a
+            ready-made template for job roles, VC applications, tax filing and more.
           </p>
           <Button type="button" className="mt-5" onClick={openCreateDialog}>
             <Plus aria-hidden="true" />
@@ -244,15 +244,28 @@ export function CategoriesPage() {
         </div>
       )}
 
+      <NewCategoryDialog
+        open={createOpen}
+        onClose={() => setCreateOpen(false)}
+        onCreated={(category) => navigate(`/categories/${category.id}`)}
+      />
+
+      <JsonDialog
+        open={jsonOpen}
+        title="New category from JSON"
+        kind="category"
+        load={api.exampleCategoryJson}
+        submit={api.createCategoryFromJson}
+        saveLabel="Create category"
+        onClose={() => setJsonOpen(false)}
+        onSaved={(result) => navigate(`/categories/${result.category_id}`)}
+      />
+
       <CategoryDialog
-        open={dialogOpen}
-        mode={editingCategory ? 'edit' : 'create'}
+        open={Boolean(editingCategory)}
         category={editingCategory}
-        onClose={() => {
-          setDialogOpen(false);
-          setEditingCategory(null);
-        }}
-        onSaved={handleSaved}
+        onClose={() => setEditingCategory(null)}
+        onSaved={handleEdited}
       />
 
       <ConfirmDialog
