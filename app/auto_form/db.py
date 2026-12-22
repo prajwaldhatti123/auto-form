@@ -123,6 +123,96 @@ CREATE TABLE IF NOT EXISTS data_sources (
     updated_at TEXT NOT NULL
 );
 
+CREATE TABLE IF NOT EXISTS brain_facts (
+    id TEXT PRIMARY KEY,
+    workspace_id TEXT NOT NULL,
+    label TEXT NOT NULL,
+    value TEXT NOT NULL,
+    unit TEXT NOT NULL DEFAULT 'none',
+    period TEXT NOT NULL DEFAULT 'none',
+    kind TEXT NOT NULL DEFAULT 'fact' CHECK (kind IN ('fact', 'story')),
+    source_id TEXT,
+    page INTEGER,
+    confidence REAL NOT NULL DEFAULT 1,
+    status TEXT NOT NULL DEFAULT 'suggested'
+        CHECK (status IN ('suggested', 'confirmed', 'rejected')),
+    sensitive INTEGER NOT NULL DEFAULT 0,
+    edited INTEGER NOT NULL DEFAULT 0,
+    source_deleted INTEGER NOT NULL DEFAULT 0,
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS brain_facts_workspace ON brain_facts (workspace_id, source_id);
+
+CREATE TABLE IF NOT EXISTS brain_pieces (
+    id TEXT PRIMARY KEY,
+    workspace_id TEXT NOT NULL,
+    source_id TEXT NOT NULL,
+    page INTEGER,
+    ordinal INTEGER NOT NULL,
+    text TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS brain_pieces_source ON brain_pieces (workspace_id, source_id);
+CREATE VIRTUAL TABLE IF NOT EXISTS brain_pieces_fts USING fts5(
+    text, content='brain_pieces', content_rowid='rowid'
+);
+CREATE TRIGGER IF NOT EXISTS brain_pieces_ai AFTER INSERT ON brain_pieces BEGIN
+    INSERT INTO brain_pieces_fts(rowid, text) VALUES (new.rowid, new.text);
+END;
+CREATE TRIGGER IF NOT EXISTS brain_pieces_ad AFTER DELETE ON brain_pieces BEGIN
+    INSERT INTO brain_pieces_fts(brain_pieces_fts, rowid, text) VALUES ('delete', old.rowid, old.text);
+END;
+
+CREATE TABLE IF NOT EXISTS document_jobs (
+    workspace_id TEXT NOT NULL,
+    source_id TEXT PRIMARY KEY,
+    step TEXT NOT NULL CHECK (step IN ('read', 'facts', 'done')),
+    status TEXT NOT NULL
+        CHECK (status IN ('queued', 'running', 'ready', 'failed', 'waiting_for_key')),
+    error TEXT,
+    attempts INTEGER NOT NULL DEFAULT 0,
+    updated_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS standing_answers (
+    id TEXT PRIMARY KEY,
+    workspace_id TEXT NOT NULL,
+    question TEXT NOT NULL,
+    answer TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS past_answers (
+    id TEXT PRIMARY KEY,
+    workspace_id TEXT NOT NULL,
+    user_id TEXT NOT NULL,
+    company TEXT,
+    role TEXT,
+    question TEXT NOT NULL,
+    answer TEXT NOT NULL,
+    edited_by_user INTEGER NOT NULL DEFAULT 0,
+    url TEXT NOT NULL DEFAULT '',
+    created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS past_answers_user ON past_answers (workspace_id, user_id);
+
+CREATE TABLE IF NOT EXISTS user_writing_notes (
+    workspace_id TEXT NOT NULL,
+    user_id TEXT NOT NULL,
+    notes TEXT NOT NULL DEFAULT '',
+    updated_at TEXT NOT NULL,
+    PRIMARY KEY (workspace_id, user_id)
+);
+
+CREATE TABLE IF NOT EXISTS ai_usage (
+    day TEXT NOT NULL,
+    name TEXT NOT NULL,
+    requests INTEGER NOT NULL DEFAULT 0,
+    prompt_tokens INTEGER NOT NULL DEFAULT 0,
+    completion_tokens INTEGER NOT NULL DEFAULT 0,
+    PRIMARY KEY (day, name)
+);
+
 CREATE TABLE IF NOT EXISTS activity_events (
     id TEXT PRIMARY KEY,
     workspace_id TEXT NOT NULL DEFAULT '',
@@ -1121,10 +1211,31 @@ def delete_data_source(scope: Scope, source_id: str) -> dict[str, Any] | None:
                 (now_iso(), source_id),
             )
         conn.execute("DELETE FROM data_sources WHERE id = ?", (source_id,))
+        _forget_source_brain(conn, scope, source_id)
 
     source = _row_to_source(row)
     source["unlinked_fields"] = linked
     return source
+
+
+def _forget_source_brain(conn: sqlite3.Connection, scope: Scope, source_id: str) -> None:
+    """A deleted document takes its pieces, job and untouched facts with it. Facts the
+    user confirmed or edited stay, marked as coming from a deleted document."""
+    params = (scope.workspace_id, source_id)
+    conn.execute("DELETE FROM brain_pieces WHERE workspace_id = ? AND source_id = ?", params)
+    conn.execute("DELETE FROM document_jobs WHERE workspace_id = ? AND source_id = ?", params)
+    conn.execute(
+        """
+        DELETE FROM brain_facts WHERE workspace_id = ? AND source_id = ?
+            AND edited = 0 AND status != 'confirmed'
+        """,
+        params,
+    )
+    conn.execute(
+        "UPDATE brain_facts SET source_deleted = 1, updated_at = ? "
+        "WHERE workspace_id = ? AND source_id = ?",
+        (now_iso(), *params),
+    )
 
 
 def get_overview(scope: Scope) -> dict[str, Any]:

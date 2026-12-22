@@ -167,4 +167,6 @@ def get_client() -> SarvamClient | None:
 
 
 def _usage_hook() -> UsageCallback | None:
-    return None
+    from .brain_db import record_usage
+
+    return record_usage
