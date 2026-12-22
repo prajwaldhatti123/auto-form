@@ -1,0 +1,116 @@
+"""Checks every AI value must pass before it reaches a form."""
+
+from __future__ import annotations
+
+import re
+
+from .models import FieldDescriptor
+
+BANNED_PHRASES = (
+    "I am thrilled",
+    "I'm thrilled",
+    "excited to",
+    "I am writing to express",
+    "passionate about",
+    "leverage",
+    "synergy",
+    "delve",
+    "in today's fast-paced world",
+    "I believe I would be a great fit",
+)
+
+# Questions whose answer is the applicant's own statement or consent. The AI never
+# answers these itself; only the user's standing answers fill them.
+DECLARATION_PATTERN = re.compile(
+    r"\b(ai|artificial intelligence|chat ?gpt|gpt|llm)\b"
+    r"|\bi (confirm|certify|declare|agree|consent|acknowledge|accept|understand)\b"
+    r"|\b(criminal|convicted|conviction|offen[cs]e)\b"
+    r"|\bsponsor(ship)?\b|\bvisa\b"
+    r"|\b(relatives?|related to)\b"
+    r"|\bnotice period\b.*\b(serve|commit|buy ?out)\b"
+    r"|\bconsent\b|\bprivacy (policy|notice)\b|\bterms (and|&) conditions\b",
+    re.IGNORECASE,
+)
+
+SOURCE_PREFIXES = ("profile:", "cat:", "fact:", "piece:")
+_SENTENCE_END = re.compile(r"[.!?](?=\s|$)")
+_NUMBER = re.compile(r"[+-]?(\d+(\.\d+)?|\.\d+)")
+
+
+def _squash(text: str) -> str:
+    return re.sub(r"\s+", " ", text).strip().lower()
+
+
+def exact_option(value: str, options: list[str]) -> str | None:
+    wanted = _squash(value)
+    for option in options:
+        if _squash(option) == wanted:
+            return option
+    return None
+
+
+def _trim(value: str, limit: int) -> str:
+    if len(value) <= limit:
+        return value
+    head = value[:limit]
+    ends = [m.end() for m in _SENTENCE_END.finditer(head)]
+    if ends:
+        return head[: ends[-1]].strip()
+    cut = head.rsplit(" ", 1)[0] if " " in head else head
+    return cut.strip()
+
+
+def _as_float(text: str | None) -> float | None:
+    if text is None or not _NUMBER.fullmatch(text.strip()):
+        return None
+    return float(text)
+
+
+def check_value(
+    field: FieldDescriptor, value: str, kind: str, used: list[str]
+) -> tuple[str | None, str | None]:
+    """Returns (clean value, None) or (None, problem)."""
+    value = (value or "").strip()
+    if not value:
+        return None, "empty"
+
+    if kind in {"fact", "converted"} and not any(u.startswith(SOURCE_PREFIXES) for u in used):
+        return None, "a fact value must name the fact it came from"
+
+    if field.tag == "checkbox":
+        lowered = value.lower()
+        return (lowered, None) if lowered in {"checked", "unchecked"} else (None, "checkbox value")
+
+    if field.options:
+        option = exact_option(value, field.options)
+        return (option, None) if option else (None, "not one of the options")
+
+    numeric = field.type == "number" or field.min is not None or field.max is not None
+    if numeric:
+        number = _as_float(value.replace(",", ""))
+        if number is None:
+            return None, "not a number"
+        low, high = _as_float(field.min), _as_float(field.max)
+        if (low is not None and number < low) or (high is not None and number > high):
+            return None, "out of range"
+        value = value.replace(",", "")
+
+    if field.type == "email" and not re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+", value):
+        return None, "not an email"
+    if field.type == "url" and not re.fullmatch(r"https?://\S+", value, re.IGNORECASE):
+        return None, "not a URL"
+
+    if field.max_length and field.max_length > 0:
+        value = _trim(value, field.max_length)
+        if not value:
+            return None, "too long"
+    return value, None
+
+
+def ai_tells(text: str) -> list[str]:
+    lowered = text.lower()
+    found = [phrase for phrase in BANNED_PHRASES if phrase.lower() in lowered]
+    # "excited to" is part of no other banned phrase; avoid double-reporting overlaps.
+    if "—" in text:
+        found.append("em dash")
+    return found

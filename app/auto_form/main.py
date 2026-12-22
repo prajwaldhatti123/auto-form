@@ -62,7 +62,10 @@ from .documents import (
     default_name,
     extract_text,
 )
-from . import brain_db
+import time
+
+from . import ai_fill, brain_db
+from .sarvam import ai_timeout_seconds, get_client
 from .matching import brain_candidates, build_fill_response
 from .models import (
     AccountResponse,
@@ -645,7 +648,7 @@ def read_activity(scope: CurrentScope, limit: int = Query(default=100, ge=1, le=
 
 
 @app.post("/api/v1/fill", response_model=FillResponse, response_model_exclude_none=True)
-def fill(scope: CurrentScope, request: FillRequest) -> FillResponse:
+def fill(scope: CurrentScope, user: CurrentUser, request: FillRequest) -> FillResponse:
     profile_fields = get_profile(scope)["fields"]
     category_fields: list[dict[str, Any]] = []
     category_name: str | None = None
@@ -661,6 +664,10 @@ def fill(scope: CurrentScope, request: FillRequest) -> FillResponse:
 
     candidates = brain_candidates(profile_fields, category_fields, brain_db.list_facts(scope))
     response = build_fill_response(request, candidates)
+    client = get_client()
+    if client is not None:
+        response = ai_fill.run(client, scope, user["id"], request, response, candidates,
+                               deadline=time.monotonic() + ai_timeout_seconds())
     page_label = request.title.strip() or "a page"
     category_suffix = f' using "{category_name}"' if category_name else ""
     log_activity(
@@ -675,6 +682,8 @@ def fill(scope: CurrentScope, request: FillRequest) -> FillResponse:
             "total": len(request.fields),
             "category_id": request.category_id,
             "category_name": category_name,
+            "ai_status": response.ai_status,
+            "needs_you": len(response.needs_you),
         },
     )
     return response
