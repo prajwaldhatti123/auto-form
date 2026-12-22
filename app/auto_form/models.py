@@ -428,3 +428,20 @@ class AIStatus(CamelModel):
     key_set: bool
     model: str
     usage_this_month: AIUsage
+
+
+class AnswerItem(BaseModel):
+    question: str = Field(max_length=500)
+    answer: str = Field(max_length=5000)
+    edited: bool = False
+
+
+class AnswersRequest(BaseModel):
+    url: str = Field(default="", max_length=2000)
+    company: str | None = Field(default=None, max_length=120)
+    role: str | None = Field(default=None, max_length=120)
+    answers: list[AnswerItem] = Field(default_factory=list, max_length=30)
+
+
+class AnswersResponse(BaseModel):
+    saved: int

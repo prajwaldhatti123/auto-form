@@ -67,6 +67,7 @@ async function scanAndFill(categoryId?: string | null): Promise<ScanAndFillResul
     title: scan.title,
     categoryId: categoryId || null,
     fields: scan.fields,
+    context: '',
   };
 
   let fillResponse: FillResponse;

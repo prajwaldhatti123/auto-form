@@ -70,6 +70,8 @@ from .matching import brain_candidates, build_fill_response
 from .models import (
     AccountResponse,
     ActivityListResponse,
+    AnswersRequest,
+    AnswersResponse,
     CategoryCreateRequest,
     CategoryDetail,
     CategoryFieldCreateRequest,
@@ -687,6 +689,17 @@ def fill(scope: CurrentScope, user: CurrentUser, request: FillRequest) -> FillRe
         },
     )
     return response
+
+
+@app.post("/api/v1/fill/answers", response_model=AnswersResponse)
+def save_fill_answers(scope: CurrentScope, user: CurrentUser, request: AnswersRequest) -> dict:
+    """The final text of written answers, sent by the extension when a form is submitted."""
+    saved = brain_db.add_past_answers(scope, user["id"], [
+        {"company": request.company, "role": request.role, "question": item.question,
+         "answer": item.answer, "edited_by_user": item.edited, "url": request.url}
+        for item in request.answers
+    ])
+    return {"saved": saved}
 
 
 if WEB_DIST_DIR.is_dir():

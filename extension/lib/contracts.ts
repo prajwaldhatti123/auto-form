@@ -7,6 +7,8 @@ export type FillResponse = components['schemas']['FillResponse'];
 export type Account = components['schemas']['AccountResponse'];
 export type TokenResponse = components['schemas']['TokenResponse'];
 export type CategorySummary = components['schemas']['CategorySummary'];
+export type NeedsYou = components['schemas']['NeedsYou'];
+export type AnswersRequest = components['schemas']['AnswersRequest'];
 
 export interface ScanResult {
   url: string;

@@ -4,6 +4,202 @@
  */
 
 export interface paths {
+    "/api/v1/brain/facts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read Facts */
+        get: operations["read_facts_api_v1_brain_facts_get"];
+        put?: never;
+        /** Add Fact */
+        post: operations["add_fact_api_v1_brain_facts_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/brain/facts/json": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read Facts Json */
+        get: operations["read_facts_json_api_v1_brain_facts_json_get"];
+        /** Save Facts Json */
+        put: operations["save_facts_json_api_v1_brain_facts_json_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/brain/facts/{fact_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Remove Fact */
+        delete: operations["remove_fact_api_v1_brain_facts__fact_id__delete"];
+        options?: never;
+        head?: never;
+        /** Edit Fact */
+        patch: operations["edit_fact_api_v1_brain_facts__fact_id__patch"];
+        trace?: never;
+    };
+    "/api/v1/brain/standing-answers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read Standing Answers */
+        get: operations["read_standing_answers_api_v1_brain_standing_answers_get"];
+        put?: never;
+        /** Add Standing Answer */
+        post: operations["add_standing_answer_api_v1_brain_standing_answers_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/brain/standing-answers/json": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read Standing Answers Json */
+        get: operations["read_standing_answers_json_api_v1_brain_standing_answers_json_get"];
+        /** Save Standing Answers Json */
+        put: operations["save_standing_answers_json_api_v1_brain_standing_answers_json_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/brain/standing-answers/{answer_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Edit Standing Answer */
+        put: operations["edit_standing_answer_api_v1_brain_standing_answers__answer_id__put"];
+        post?: never;
+        /** Remove Standing Answer */
+        delete: operations["remove_standing_answer_api_v1_brain_standing_answers__answer_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/brain/past-answers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read Past Answers */
+        get: operations["read_past_answers_api_v1_brain_past_answers_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/brain/past-answers/json": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read Past Answers Json */
+        get: operations["read_past_answers_json_api_v1_brain_past_answers_json_get"];
+        /** Save Past Answers Json */
+        put: operations["save_past_answers_json_api_v1_brain_past_answers_json_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/brain/past-answers/{answer_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Edit Past Answer */
+        put: operations["edit_past_answer_api_v1_brain_past_answers__answer_id__put"];
+        post?: never;
+        /** Remove Past Answer */
+        delete: operations["remove_past_answer_api_v1_brain_past_answers__answer_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/brain/writing-notes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read Writing Notes */
+        get: operations["read_writing_notes_api_v1_brain_writing_notes_get"];
+        /** Save Writing Notes */
+        put: operations["save_writing_notes_api_v1_brain_writing_notes_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/ai/status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read Ai Status */
+        get: operations["read_ai_status_api_v1_ai_status_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/health": {
         parameters: {
             query?: never;
@@ -394,6 +590,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/data-sources/{source_id}/read-again": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Read Data Source Again */
+        post: operations["read_data_source_again_api_v1_data_sources__source_id__read_again_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/data-sources/{source_id}/download": {
         parameters: {
             query?: never;
@@ -445,10 +658,49 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/fill/answers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Save Fill Answers
+         * @description The final text of written answers, sent by the extension when a form is submitted.
+         */
+        post: operations["save_fill_answers_api_v1_fill_answers_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /** AIStatus */
+        AIStatus: {
+            /** Keyset */
+            keySet: boolean;
+            /** Model */
+            model: string;
+            usageThisMonth: components["schemas"]["AIUsage"];
+        };
+        /** AIUsage */
+        AIUsage: {
+            /** Requests */
+            requests: number;
+            /** Prompttokens */
+            promptTokens: number;
+            /** Completiontokens */
+            completionTokens: number;
+            /** Estimatedinr */
+            estimatedInr: number;
+        };
         /** AccountResponse */
         AccountResponse: {
             /** Id */
@@ -484,6 +736,37 @@ export interface components {
             /** Total */
             total: number;
         };
+        /** AnswerItem */
+        AnswerItem: {
+            /** Question */
+            question: string;
+            /** Answer */
+            answer: string;
+            /**
+             * Edited
+             * @default false
+             */
+            edited: boolean;
+        };
+        /** AnswersRequest */
+        AnswersRequest: {
+            /**
+             * Url
+             * @default
+             */
+            url: string;
+            /** Company */
+            company?: string | null;
+            /** Role */
+            role?: string | null;
+            /** Answers */
+            answers?: components["schemas"]["AnswerItem"][];
+        };
+        /** AnswersResponse */
+        AnswersResponse: {
+            /** Saved */
+            saved: number;
+        };
         /** Body_upload_data_source_api_v1_data_sources_post */
         Body_upload_data_source_api_v1_data_sources_post: {
             /**
@@ -493,6 +776,48 @@ export interface components {
             file: string;
             /** Name */
             name?: string | null;
+        };
+        /** BrainFact */
+        BrainFact: {
+            /** Id */
+            id: string;
+            /** Label */
+            label: string;
+            /** Value */
+            value: string;
+            /** Unit */
+            unit: string;
+            /** Period */
+            period: string;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "fact" | "story";
+            /** Sourceid */
+            sourceId?: string | null;
+            /** Sourcename */
+            sourceName?: string | null;
+            /** Page */
+            page?: number | null;
+            /** Confidence */
+            confidence: number;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "suggested" | "confirmed" | "rejected";
+            /** Sensitive */
+            sensitive: boolean;
+            /** Edited */
+            edited: boolean;
+            /** Sourcedeleted */
+            sourceDeleted: boolean;
+        };
+        /** BrainFactList */
+        BrainFactList: {
+            /** Items */
+            items: components["schemas"]["BrainFact"][];
         };
         /** CategoryCreateRequest */
         CategoryCreateRequest: {
@@ -642,6 +967,7 @@ export interface components {
             char_count: number;
             /** Created At */
             created_at: string;
+            job?: components["schemas"]["DocumentJob"] | null;
             /**
              * Preview Text
              * @default
@@ -679,6 +1005,65 @@ export interface components {
             char_count: number;
             /** Created At */
             created_at: string;
+            job?: components["schemas"]["DocumentJob"] | null;
+        };
+        /** DocumentJob */
+        DocumentJob: {
+            /**
+             * Step
+             * @enum {string}
+             */
+            step: "read" | "facts" | "done";
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "queued" | "running" | "ready" | "failed" | "waiting_for_key";
+            /** Error */
+            error?: string | null;
+        };
+        /** FactCreateRequest */
+        FactCreateRequest: {
+            /** Label */
+            label: string;
+            /** Value */
+            value: string;
+            /**
+             * Unit
+             * @default none
+             */
+            unit: string;
+            /**
+             * Period
+             * @default none
+             * @enum {string}
+             */
+            period: "year" | "month" | "none";
+            /**
+             * Kind
+             * @default fact
+             * @enum {string}
+             */
+            kind: "fact" | "story";
+            /** Sensitive */
+            sensitive?: boolean | null;
+        };
+        /** FactUpdateRequest */
+        FactUpdateRequest: {
+            /** Label */
+            label?: string | null;
+            /** Value */
+            value?: string | null;
+            /** Unit */
+            unit?: string | null;
+            /** Period */
+            period?: ("year" | "month" | "none") | null;
+            /** Kind */
+            kind?: ("fact" | "story") | null;
+            /** Status */
+            status?: ("suggested" | "confirmed" | "rejected") | null;
+            /** Sensitive */
+            sensitive?: boolean | null;
         };
         /** FieldDescriptor */
         FieldDescriptor: {
@@ -688,7 +1073,7 @@ export interface components {
              * Tag
              * @enum {string}
              */
-            tag: "input" | "textarea" | "select";
+            tag: "input" | "textarea" | "select" | "radio_group" | "checkbox";
             /** Type */
             type?: string | null;
             /** Name */
@@ -708,8 +1093,30 @@ export interface components {
              * @default false
              */
             required: boolean;
-            /** Options */
+            /**
+             * Options
+             * @description Dropdown options, or each radio button's label for radio_group.
+             */
             options?: string[];
+            /** Maxlength */
+            maxLength?: number | null;
+            /** Minlength */
+            minLength?: number | null;
+            /** Pattern */
+            pattern?: string | null;
+            /** Min */
+            min?: string | null;
+            /** Max */
+            max?: string | null;
+            /** Step */
+            step?: string | null;
+            /** Helptext */
+            helpText?: string | null;
+            /**
+             * Currentvalue
+             * @description What the field held when scanned. Fields with a value are never filled. Checkboxes use "checked"/"unchecked"; radio groups the chosen label.
+             */
+            currentValue?: string | null;
         };
         /** FillRequest */
         FillRequest: {
@@ -727,11 +1134,33 @@ export interface components {
             categoryId?: string | null;
             /** Fields */
             fields?: components["schemas"]["FieldDescriptor"][];
+            /**
+             * Context
+             * @description Pasted job description or notes. Longer text is cut to 20,000 characters.
+             * @default
+             */
+            context: string;
+            /** Pageheading */
+            pageHeading?: string | null;
         };
         /** FillResponse */
         FillResponse: {
             /** Fills */
             fills?: components["schemas"]["FillSuggestion"][];
+            /**
+             * Aistatus
+             * @default off
+             * @enum {string}
+             */
+            aiStatus: "ok" | "partial" | "unavailable" | "off";
+            /** Aimessage */
+            aiMessage?: string | null;
+            /** Needsyou */
+            needsYou?: components["schemas"]["NeedsYou"][];
+            /** Company */
+            company?: string | null;
+            /** Role */
+            role?: string | null;
         };
         /** FillSuggestion */
         FillSuggestion: {
@@ -751,6 +1180,19 @@ export interface components {
             fieldType: "text" | "email" | "phone" | "url" | "long_text" | "number" | "date";
             /** Sourceid */
             sourceId?: string | null;
+            /**
+             * Kind
+             * @default matched
+             * @enum {string}
+             */
+            kind: "matched" | "fact" | "converted" | "written" | "declaration";
+            /** Confidence */
+            confidence?: number | null;
+            /**
+             * Needsreview
+             * @default false
+             */
+            needsReview: boolean;
         };
         /** HTTPValidationError */
         HTTPValidationError: {
@@ -839,6 +1281,13 @@ export interface components {
             /** Username */
             username: string;
         };
+        /** NeedsYou */
+        NeedsYou: {
+            /** Id */
+            id: string;
+            /** Reason */
+            reason: string;
+        };
         /** OverviewResponse */
         OverviewResponse: {
             stats: components["schemas"]["OverviewStats"];
@@ -861,6 +1310,35 @@ export interface components {
             fill_requests: number;
             /** Activity Events */
             activity_events: number;
+        };
+        /** PastAnswer */
+        PastAnswer: {
+            /** Id */
+            id: string;
+            /** Company */
+            company?: string | null;
+            /** Role */
+            role?: string | null;
+            /** Question */
+            question: string;
+            /** Answer */
+            answer: string;
+            /** Editedbyuser */
+            editedByUser: boolean;
+            /** Url */
+            url: string;
+            /** Createdat */
+            createdAt: string;
+        };
+        /** PastAnswerList */
+        PastAnswerList: {
+            /** Items */
+            items: components["schemas"]["PastAnswer"][];
+        };
+        /** PastAnswerUpdateRequest */
+        PastAnswerUpdateRequest: {
+            /** Answer */
+            answer: string;
         };
         /** ProfileField */
         ProfileField: {
@@ -905,6 +1383,29 @@ export interface components {
             username: string;
             /** Password */
             password: string;
+        };
+        /** StandingAnswer */
+        StandingAnswer: {
+            /** Id */
+            id: string;
+            /** Question */
+            question: string;
+            /** Answer */
+            answer: string;
+            /** Updatedat */
+            updatedAt: string;
+        };
+        /** StandingAnswerList */
+        StandingAnswerList: {
+            /** Items */
+            items: components["schemas"]["StandingAnswer"][];
+        };
+        /** StandingAnswerRequest */
+        StandingAnswerRequest: {
+            /** Question */
+            question: string;
+            /** Answer */
+            answer: string;
         };
         /** TemplateField */
         TemplateField: {
@@ -987,6 +1488,14 @@ export interface components {
             /** Name */
             name: string;
         };
+        /** WritingNotes */
+        WritingNotes: {
+            /**
+             * Notes
+             * @default
+             */
+            notes: string;
+        };
     };
     responses: never;
     parameters: never;
@@ -996,6 +1505,714 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    read_facts_api_v1_brain_facts_get: {
+        parameters: {
+            query?: {
+                /** @description Alternative to X-Workspace-Id, for GET links only. */
+                workspace_id?: string | null;
+            };
+            header?: {
+                "x-workspace-id"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BrainFactList"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    add_fact_api_v1_brain_facts_post: {
+        parameters: {
+            query?: {
+                /** @description Alternative to X-Workspace-Id, for GET links only. */
+                workspace_id?: string | null;
+            };
+            header?: {
+                "x-workspace-id"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FactCreateRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BrainFact"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    read_facts_json_api_v1_brain_facts_json_get: {
+        parameters: {
+            query?: {
+                /** @description Alternative to X-Workspace-Id, for GET links only. */
+                workspace_id?: string | null;
+            };
+            header?: {
+                "x-workspace-id"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["JsonDocument"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    save_facts_json_api_v1_brain_facts_json_put: {
+        parameters: {
+            query?: {
+                /** @description Alternative to X-Workspace-Id, for GET links only. */
+                workspace_id?: string | null;
+            };
+            header?: {
+                "x-workspace-id"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["JsonEditRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["JsonEditResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    remove_fact_api_v1_brain_facts__fact_id__delete: {
+        parameters: {
+            query?: {
+                /** @description Alternative to X-Workspace-Id, for GET links only. */
+                workspace_id?: string | null;
+            };
+            header?: {
+                "x-workspace-id"?: string | null;
+            };
+            path: {
+                fact_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    edit_fact_api_v1_brain_facts__fact_id__patch: {
+        parameters: {
+            query?: {
+                /** @description Alternative to X-Workspace-Id, for GET links only. */
+                workspace_id?: string | null;
+            };
+            header?: {
+                "x-workspace-id"?: string | null;
+            };
+            path: {
+                fact_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FactUpdateRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BrainFact"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    read_standing_answers_api_v1_brain_standing_answers_get: {
+        parameters: {
+            query?: {
+                /** @description Alternative to X-Workspace-Id, for GET links only. */
+                workspace_id?: string | null;
+            };
+            header?: {
+                "x-workspace-id"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StandingAnswerList"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    add_standing_answer_api_v1_brain_standing_answers_post: {
+        parameters: {
+            query?: {
+                /** @description Alternative to X-Workspace-Id, for GET links only. */
+                workspace_id?: string | null;
+            };
+            header?: {
+                "x-workspace-id"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StandingAnswerRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StandingAnswer"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    read_standing_answers_json_api_v1_brain_standing_answers_json_get: {
+        parameters: {
+            query?: {
+                /** @description Alternative to X-Workspace-Id, for GET links only. */
+                workspace_id?: string | null;
+            };
+            header?: {
+                "x-workspace-id"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["JsonDocument"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    save_standing_answers_json_api_v1_brain_standing_answers_json_put: {
+        parameters: {
+            query?: {
+                /** @description Alternative to X-Workspace-Id, for GET links only. */
+                workspace_id?: string | null;
+            };
+            header?: {
+                "x-workspace-id"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["JsonEditRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["JsonEditResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    edit_standing_answer_api_v1_brain_standing_answers__answer_id__put: {
+        parameters: {
+            query?: {
+                /** @description Alternative to X-Workspace-Id, for GET links only. */
+                workspace_id?: string | null;
+            };
+            header?: {
+                "x-workspace-id"?: string | null;
+            };
+            path: {
+                answer_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StandingAnswerRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StandingAnswer"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    remove_standing_answer_api_v1_brain_standing_answers__answer_id__delete: {
+        parameters: {
+            query?: {
+                /** @description Alternative to X-Workspace-Id, for GET links only. */
+                workspace_id?: string | null;
+            };
+            header?: {
+                "x-workspace-id"?: string | null;
+            };
+            path: {
+                answer_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    read_past_answers_api_v1_brain_past_answers_get: {
+        parameters: {
+            query?: {
+                /** @description Alternative to X-Workspace-Id, for GET links only. */
+                workspace_id?: string | null;
+            };
+            header?: {
+                "x-workspace-id"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PastAnswerList"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    read_past_answers_json_api_v1_brain_past_answers_json_get: {
+        parameters: {
+            query?: {
+                /** @description Alternative to X-Workspace-Id, for GET links only. */
+                workspace_id?: string | null;
+            };
+            header?: {
+                "x-workspace-id"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["JsonDocument"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    save_past_answers_json_api_v1_brain_past_answers_json_put: {
+        parameters: {
+            query?: {
+                /** @description Alternative to X-Workspace-Id, for GET links only. */
+                workspace_id?: string | null;
+            };
+            header?: {
+                "x-workspace-id"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["JsonEditRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["JsonEditResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    edit_past_answer_api_v1_brain_past_answers__answer_id__put: {
+        parameters: {
+            query?: {
+                /** @description Alternative to X-Workspace-Id, for GET links only. */
+                workspace_id?: string | null;
+            };
+            header?: {
+                "x-workspace-id"?: string | null;
+            };
+            path: {
+                answer_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PastAnswerUpdateRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PastAnswer"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    remove_past_answer_api_v1_brain_past_answers__answer_id__delete: {
+        parameters: {
+            query?: {
+                /** @description Alternative to X-Workspace-Id, for GET links only. */
+                workspace_id?: string | null;
+            };
+            header?: {
+                "x-workspace-id"?: string | null;
+            };
+            path: {
+                answer_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    read_writing_notes_api_v1_brain_writing_notes_get: {
+        parameters: {
+            query?: {
+                /** @description Alternative to X-Workspace-Id, for GET links only. */
+                workspace_id?: string | null;
+            };
+            header?: {
+                "x-workspace-id"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WritingNotes"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    save_writing_notes_api_v1_brain_writing_notes_put: {
+        parameters: {
+            query?: {
+                /** @description Alternative to X-Workspace-Id, for GET links only. */
+                workspace_id?: string | null;
+            };
+            header?: {
+                "x-workspace-id"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WritingNotes"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WritingNotes"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    read_ai_status_api_v1_ai_status_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AIStatus"];
+                };
+            };
+        };
+    };
     health_api_v1_health_get: {
         parameters: {
             query?: never;
@@ -2071,6 +3288,42 @@ export interface operations {
             };
         };
     };
+    read_data_source_again_api_v1_data_sources__source_id__read_again_post: {
+        parameters: {
+            query?: {
+                /** @description Alternative to X-Workspace-Id, for GET links only. */
+                workspace_id?: string | null;
+            };
+            header?: {
+                "x-workspace-id"?: string | null;
+            };
+            path: {
+                source_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DataSourceDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     download_data_source_api_v1_data_sources__source_id__download_get: {
         parameters: {
             query?: {
@@ -2167,6 +3420,44 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["FillResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    save_fill_answers_api_v1_fill_answers_post: {
+        parameters: {
+            query?: {
+                /** @description Alternative to X-Workspace-Id, for GET links only. */
+                workspace_id?: string | null;
+            };
+            header?: {
+                "x-workspace-id"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AnswersRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AnswersResponse"];
                 };
             };
             /** @description Validation Error */
