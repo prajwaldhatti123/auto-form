@@ -100,6 +100,7 @@ def _profile_fields(profile: ProfileData) -> list[dict[str, Any]]:
         key = str(field["key"])
         normalized.append(
             {
+                **{k: field[k] for k in ("sensitive", "fact_kind", "status", "unit", "period") if k in field},
                 "key": key,
                 "label": str(field.get("label") or key.replace("_", " ").title()),
                 "category": str(field.get("category") or "Custom"),
@@ -114,7 +115,42 @@ def _profile_fields(profile: ProfileData) -> list[dict[str, Any]]:
     return normalized
 
 
+def brain_candidates(
+    profile_fields: Sequence[Mapping[str, Any]],
+    category_fields: Sequence[Mapping[str, Any]],
+    facts: Sequence[Mapping[str, Any]],
+) -> list[dict[str, Any]]:
+    """Everything plain matching may use: profile, category fields and non-rejected facts.
+
+    Facts carry key "fact:<id>" and their sensitive flag, so the AI step can leave
+    sensitive ones out while plain matching still fills them.
+    """
+    candidates = _profile_fields([*profile_fields, *category_fields])
+    for fact in facts:
+        if fact.get("status") == "rejected":
+            continue
+        candidates.append({
+            "key": f"fact:{fact['id']}",
+            "label": str(fact["label"]),
+            "category": "Brain",
+            "type": "text",
+            "value": str(fact["value"]),
+            "source_id": fact.get("source_id"),
+            "source_name": fact.get("source_name"),
+            "source_kind": None,
+            "is_custom": True,
+            "sensitive": bool(fact.get("sensitive")),
+            "fact_kind": fact.get("kind", "fact"),
+            "status": fact.get("status"),
+            "unit": fact.get("unit"),
+            "period": fact.get("period"),
+        })
+    return candidates
+
+
 def match_field(field: FieldDescriptor, profile: ProfileData = None) -> dict[str, Any] | None:
+    if field.current_value:
+        return None
     haystack = _field_haystack(field)
     if not haystack:
         return None
@@ -126,6 +162,7 @@ def match_field(field: FieldDescriptor, profile: ProfileData = None) -> dict[str
         candidate
         for candidate in fields
         if candidate["is_custom"]
+        and candidate.get("fact_kind") != "story"
         and candidate["value"].strip()
         and len(_normalize(candidate["label"])) >= 2
     ]

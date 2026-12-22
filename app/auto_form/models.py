@@ -2,7 +2,9 @@ from __future__ import annotations
 
 from typing import Any, Literal, Mapping
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator
+
+CONTEXT_LIMIT = 20_000
 
 FieldType = Literal["text", "email", "phone", "url", "long_text", "number", "date"]
 
@@ -11,7 +13,7 @@ class FieldDescriptor(BaseModel):
     model_config = ConfigDict(populate_by_name=True)
 
     id: str
-    tag: Literal["input", "textarea", "select"]
+    tag: Literal["input", "textarea", "select", "radio_group", "checkbox"]
     type: str | None = None
     name: str | None = None
     input_id: str | None = Field(default=None, alias="inputId")
@@ -20,7 +22,23 @@ class FieldDescriptor(BaseModel):
     aria_label: str | None = Field(default=None, alias="ariaLabel")
     autocomplete: str | None = None
     required: bool = False
-    options: list[str] = Field(default_factory=list)
+    options: list[str] = Field(
+        default_factory=list,
+        description="Dropdown options, or each radio button's label for radio_group.",
+    )
+    max_length: int | None = Field(default=None, alias="maxLength")
+    min_length: int | None = Field(default=None, alias="minLength")
+    pattern: str | None = None
+    min: str | None = None
+    max: str | None = None
+    step: str | None = None
+    help_text: str | None = Field(default=None, alias="helpText")
+    current_value: str | None = Field(
+        default=None,
+        alias="currentValue",
+        description="What the field held when scanned. Fields with a value are never filled. "
+        'Checkboxes use "checked"/"unchecked"; radio groups the chosen label.',
+    )
 
 
 class FillRequest(BaseModel):
@@ -30,6 +48,15 @@ class FillRequest(BaseModel):
     title: str = ""
     category_id: str | None = Field(default=None, alias="categoryId")
     fields: list[FieldDescriptor] = Field(default_factory=list)
+    context: str = Field(
+        default="", description="Pasted job description or notes. Longer text is cut to 20,000 characters."
+    )
+    page_heading: str | None = Field(default=None, alias="pageHeading")
+
+    @field_validator("context")
+    @classmethod
+    def _cut_context(cls, value: str) -> str:
+        return value[:CONTEXT_LIMIT]
 
 
 class FillSuggestion(BaseModel):
@@ -41,10 +68,25 @@ class FillSuggestion(BaseModel):
     label: str | None = None
     field_type: FieldType = Field(default="text", alias="fieldType")
     source_id: str | None = Field(default=None, alias="sourceId")
+    kind: Literal["matched", "fact", "converted", "written", "declaration"] = "matched"
+    confidence: float | None = None
+    needs_review: bool = Field(default=False, alias="needsReview")
+
+
+class NeedsYou(BaseModel):
+    id: str
+    reason: str
 
 
 class FillResponse(BaseModel):
+    model_config = ConfigDict(populate_by_name=True)
+
     fills: list[FillSuggestion] = Field(default_factory=list)
+    ai_status: Literal["ok", "partial", "unavailable", "off"] = Field(default="off", alias="aiStatus")
+    ai_message: str | None = Field(default=None, alias="aiMessage")
+    needs_you: list[NeedsYou] = Field(default_factory=list, alias="needsYou")
+    company: str | None = None
+    role: str | None = None
 
 
 class HealthResponse(BaseModel):

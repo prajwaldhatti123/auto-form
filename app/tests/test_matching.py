@@ -128,6 +128,8 @@ def test_fill_suggestion_carries_type_label_and_source() -> None:
         "matchedKey": "github_handle",
         "label": "GitHub handle",
         "fieldType": "text",
+        "kind": "matched",
+        "needsReview": False,
         "sourceId": "doc-1",
     }
 

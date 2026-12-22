@@ -83,6 +83,8 @@ def test_fill_endpoint_returns_profile_suggestions() -> None:
                 "matchedKey": "full_name",
                 "label": "Full name",
                 "fieldType": "text",
+                "kind": "matched",
+                "needsReview": False,
             },
             {
                 "id": "af-1",
@@ -90,8 +92,12 @@ def test_fill_endpoint_returns_profile_suggestions() -> None:
                 "matchedKey": "email",
                 "label": "Email",
                 "fieldType": "email",
+                "kind": "matched",
+                "needsReview": False,
             },
-        ]
+        ],
+        "aiStatus": "off",
+        "needsYou": [],
     }
 
 

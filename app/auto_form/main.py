@@ -62,7 +62,8 @@ from .documents import (
     default_name,
     extract_text,
 )
-from .matching import build_fill_response
+from . import brain_db
+from .matching import brain_candidates, build_fill_response
 from .models import (
     AccountResponse,
     ActivityListResponse,
@@ -658,7 +659,8 @@ def fill(scope: CurrentScope, request: FillRequest) -> FillResponse:
             {**field, "is_custom": True, "category": "Custom"} for field in category["fields"]
         ]
 
-    response = build_fill_response(request, [*profile_fields, *category_fields])
+    candidates = brain_candidates(profile_fields, category_fields, brain_db.list_facts(scope))
+    response = build_fill_response(request, candidates)
     page_label = request.title.strip() or "a page"
     category_suffix = f' using "{category_name}"' if category_name else ""
     log_activity(

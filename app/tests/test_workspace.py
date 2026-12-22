@@ -52,6 +52,8 @@ def test_profile_update_and_fill_uses_stored_profile() -> None:
             "matchedKey": "website",
             "label": "Website",
             "fieldType": "url",
+            "kind": "matched",
+            "needsReview": False,
         }
     ]
 
@@ -225,6 +227,8 @@ def test_categories_category_fields_and_source_linking() -> None:
             "matchedKey": key,
             "label": "GitHub handle",
             "fieldType": "text",
+            "kind": "matched",
+            "needsReview": False,
             "sourceId": source_id,
         },
         {
@@ -233,6 +237,8 @@ def test_categories_category_fields_and_source_linking() -> None:
             "matchedKey": "email",
             "label": "Email",
             "fieldType": "email",
+            "kind": "matched",
+            "needsReview": False,
         },
     ]
 
@@ -294,6 +300,8 @@ def test_categories_category_fields_and_source_linking() -> None:
             "matchedKey": key,
             "label": "Company",
             "fieldType": "text",
+            "kind": "matched",
+            "needsReview": False,
         }
     ]
 
