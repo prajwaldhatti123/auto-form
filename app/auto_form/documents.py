@@ -14,7 +14,14 @@ ACCEPTED_EXTENSIONS: dict[str, str] = {
     ".json": "application/json",
     ".pdf": "application/pdf",
     ".docx": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+    ".jpg": "image/jpeg",
+    ".jpeg": "image/jpeg",
+    ".png": "image/png",
 }
+
+IMAGE_EXTENSIONS = frozenset({".jpg", ".jpeg", ".png"})
+SCANNED_CHARS_PER_PAGE = 200
+DOC_AI_MAX_PAGES = 20
 
 
 def accepted_extensions_label() -> str:
@@ -78,3 +85,40 @@ def default_name(filename: str) -> str:
     stem = PurePath(filename).stem
     cleaned = re.sub(r"[_\s]+", " ", stem).strip()
     return cleaned or filename
+
+
+def extract_pages(data: bytes, extension: str) -> list[str]:
+    """Text per page for PDFs; one entry for everything else. Images give no text."""
+    if extension in IMAGE_EXTENSIONS:
+        return []
+    if extension == ".pdf":
+        from pypdf import PdfReader
+
+        reader = PdfReader(BytesIO(data))
+        return [(page.extract_text() or "").replace("\r\n", "\n").strip() for page in reader.pages]
+    return [extract_text(data, extension)]
+
+
+def looks_scanned(pages: list[str]) -> bool:
+    """A PDF whose pages hold almost no text is a scan or photo and needs OCR."""
+    if not pages:
+        return True
+    return sum(len(page) for page in pages) / len(pages) < SCANNED_CHARS_PER_PAGE
+
+
+def split_pdf(data: bytes, pages_per_part: int = DOC_AI_MAX_PAGES) -> list[bytes]:
+    from pypdf import PdfReader, PdfWriter
+
+    reader = PdfReader(BytesIO(data))
+    total = len(reader.pages)
+    if total <= pages_per_part:
+        return [data]
+    parts: list[bytes] = []
+    for start in range(0, total, pages_per_part):
+        writer = PdfWriter()
+        for index in range(start, min(start + pages_per_part, total)):
+            writer.add_page(reader.pages[index])
+        out = BytesIO()
+        writer.write(out)
+        parts.append(out.getvalue())
+    return parts

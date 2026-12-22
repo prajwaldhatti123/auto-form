@@ -8,7 +8,10 @@ from fastapi import FastAPI, File, Form, HTTPException, Query, Request, Response
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
-from . import __version__, json_edit
+from contextlib import asynccontextmanager
+import os
+
+from . import __version__, brain_jobs, json_edit
 from .accounts import (
     SESSION_DAYS,
     TooManyAttempts,
@@ -49,6 +52,7 @@ from .db import (
 )
 from .documents import (
     ACCEPTED_EXTENSIONS,
+    IMAGE_EXTENSIONS,
     MAX_UPLOAD_BYTES,
     accepted_extensions_label,
     build_preview,
@@ -92,7 +96,16 @@ WEB_DIST_DIR = BASE_DIR.parents[1] / "web" / "dist"
 
 init_db()
 
+
+@asynccontextmanager
+async def lifespan(_app: FastAPI):
+    if os.environ.get("AUTO_FORM_DISABLE_WORKER") != "1":
+        brain_jobs.start_worker()
+    yield
+
+
 app = FastAPI(
+    lifespan=lifespan,
     title="Auto Form",
     version=__version__,
     description="Companion web app for the Auto Form browser extension.",
@@ -493,7 +506,8 @@ async def upload_data_source(scope: CurrentScope, file: UploadFile = File(...),
         raise HTTPException(status_code=400, detail="The uploaded file is empty.")
 
     try:
-        text = extract_text(data, extension)
+        # Images are read by Sarvam in the background; there is no local text to show.
+        text = "" if extension in IMAGE_EXTENSIONS else extract_text(data, extension)
     except Exception as exc:
         raise HTTPException(
             status_code=400,
@@ -528,6 +542,8 @@ async def upload_data_source(scope: CurrentScope, file: UploadFile = File(...),
         destination.unlink(missing_ok=True)
         raise
 
+    brain_jobs.enqueue(scope, source["id"])
+    source = get_data_source(scope, source["id"]) or source
     log_activity(
         scope,
         "source.uploaded",
@@ -548,6 +564,16 @@ def read_data_source(scope: CurrentScope, source_id: str) -> dict:
     source = get_data_source(scope, source_id)
     if source is None:
         raise HTTPException(status_code=404, detail="Data source not found.")
+    return source
+
+
+@app.post("/api/v1/data-sources/{source_id}/read-again", response_model=DataSourceDetail)
+def read_data_source_again(scope: CurrentScope, source_id: str) -> dict:
+    if get_data_source(scope, source_id) is None:
+        raise HTTPException(status_code=404, detail="Data source not found.")
+    brain_jobs.enqueue(scope, source_id)
+    source = get_data_source(scope, source_id)
+    assert source is not None
     return source
 
 

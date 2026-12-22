@@ -1104,7 +1104,20 @@ def list_data_sources(scope: Scope, limit: int | None = None) -> list[dict[str, 
 
     with _connect() as conn:
         rows = conn.execute(query, params).fetchall()
-    return [_row_to_source(row) for row in rows]
+        jobs = _jobs_for(conn, [row["id"] for row in rows])
+    return [{**_row_to_source(row), "job": jobs.get(row["id"])} for row in rows]
+
+
+def _jobs_for(conn: sqlite3.Connection, source_ids: list[str]) -> dict[str, dict[str, Any]]:
+    if not source_ids:
+        return {}
+    marks = ", ".join("?" for _ in source_ids)
+    rows = conn.execute(
+        f"SELECT source_id, step, status, error FROM document_jobs WHERE source_id IN ({marks})",
+        source_ids,
+    ).fetchall()
+    return {row["source_id"]: {"step": row["step"], "status": row["status"], "error": row["error"]}
+            for row in rows}
 
 
 def get_data_source(scope: Scope, source_id: str) -> dict[str, Any] | None:
@@ -1129,8 +1142,11 @@ def get_data_source(scope: Scope, source_id: str) -> dict[str, Any] | None:
             ).fetchall()
         ]
 
+        job = _jobs_for(conn, [source_id]).get(source_id)
+
     source = _row_to_source(row, include_preview=True)
     source["linked_fields"] = linked
+    source["job"] = job
     return source
 
 

@@ -20,6 +20,10 @@ API_BASE = "https://api.sarvam.ai"
 CHAT_URL = f"{API_BASE}/v2/chat/completions"
 MODEL = os.environ.get("AUTO_FORM_SARVAM_MODEL", "sarvam-105b")
 
+DOC_PARSE_URL = f"{API_BASE}/doc-ai/v1/job/parse"
+DOC_JOB_URL = f"{API_BASE}/doc-ai/v1/job"
+DOC_DONE = frozenset({"completed", "partially_completed", "failed", "rejected"})
+
 UsageCallback = Callable[[str, int, int], None]
 
 _FENCE = re.compile(r"^\s*```(?:json)?\s*(.*?)\s*```\s*$", re.DOTALL)
@@ -50,6 +54,15 @@ def _parse_json(content: str | None) -> dict[str, Any] | None:
     return value if isinstance(value, dict) else None
 
 
+def _markdown_from_zip(content: bytes) -> str:
+    import io
+    import zipfile
+
+    with zipfile.ZipFile(io.BytesIO(content)) as archive:
+        names = sorted(name for name in archive.namelist() if name.lower().endswith(".md"))
+        return "\n\n".join(archive.read(name).decode("utf-8", errors="replace") for name in names).strip()
+
+
 class SarvamClient:
     def __init__(
         self,
@@ -58,7 +71,9 @@ class SarvamClient:
         on_usage: UsageCallback | None = None,
         transport: httpx.BaseTransport | None = None,
         backoff_seconds: float = 1.0,
+        doc_poll_seconds: float = 3.0,
     ) -> None:
+        self._doc_poll = doc_poll_seconds
         self._api_key = api_key
         self._on_usage = on_usage
         self._transport = transport
@@ -143,7 +158,54 @@ class SarvamClient:
         raise AIUnavailable("The AI's answer could not be read.")
 
     def parse_document(self, data: bytes, filename: str, *, timeout: float) -> str:
-        raise NotImplementedError
+        """Turn one PDF (at most 20 pages) or image into markdown with Document AI.
+
+        One multipart POST creates and starts the job; then poll its status and fetch the
+        ZIP of results. See https://docs.sarvam.ai/doc-ai/parse/configuration and
+        https://docs.sarvam.ai/doc-ai/parse/response-format.
+        """
+        deadline = time.monotonic() + timeout
+        language = os.environ.get("AUTO_FORM_DOC_LANGUAGE", "en-IN")
+        try:
+            with self._http(timeout) as http:
+                created = http.post(
+                    DOC_PARSE_URL,
+                    headers=self._headers(),
+                    data={"language": language, "output_format": "md", "content_type": "mixed"},
+                    files={"file": (filename, data)},
+                )
+                self._raise_for_doc(created)
+                job_id = created.json()["job_id"]
+                status = "pending"
+                while status not in DOC_DONE:
+                    if time.monotonic() > deadline:
+                        raise AIUnavailable("Reading the scanned document took too long.")
+                    time.sleep(self._doc_poll)
+                    polled = http.get(f"{DOC_JOB_URL}/{job_id}/status", headers=self._headers())
+                    self._raise_for_doc(polled)
+                    status = str(polled.json().get("status", "")).lower()
+                if status in {"failed", "rejected"}:
+                    raise AIUnavailable("Sarvam could not read this document.")
+                link = http.get(f"{DOC_JOB_URL}/{job_id}/download-url", headers=self._headers())
+                self._raise_for_doc(link)
+                info = link.json()
+                archive = http.request(info.get("method", "GET"), info["url"],
+                                       headers=info.get("headers") or {})
+                archive.raise_for_status()
+        except httpx.TimeoutException as exc:
+            raise AIUnavailable("Reading the scanned document took too long.") from exc
+        except (httpx.HTTPError, KeyError, ValueError) as exc:
+            raise AIUnavailable("Could not read the document with Sarvam.") from exc
+        return _markdown_from_zip(archive.content)
+
+    @staticmethod
+    def _raise_for_doc(response: httpx.Response) -> None:
+        if response.status_code == 402:
+            raise AIUnavailable("Sarvam credits are used up.")
+        if response.status_code in (401, 403):
+            raise AIUnavailable("Sarvam rejected the API key.")
+        if response.status_code >= 400:
+            raise AIUnavailable(f"Sarvam could not read the document (HTTP {response.status_code}).")
 
 
 _override: SarvamClient | None = None

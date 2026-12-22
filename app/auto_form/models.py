@@ -172,6 +172,12 @@ class CategoryFieldUpdateRequest(BaseModel):
     source_id: str | None = None
 
 
+class DocumentJob(BaseModel):
+    step: Literal["read", "facts", "done"]
+    status: Literal["queued", "running", "ready", "failed", "waiting_for_key"]
+    error: str | None = None
+
+
 class DataSourceSummary(BaseModel):
     id: str
     name: str
@@ -183,6 +189,7 @@ class DataSourceSummary(BaseModel):
     status: str
     char_count: int
     created_at: str
+    job: DocumentJob | None = None
 
 
 class DataSourceDetail(DataSourceSummary):

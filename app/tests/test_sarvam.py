@@ -133,3 +133,43 @@ def test_ai_timeout_default_and_override(monkeypatch: pytest.MonkeyPatch) -> Non
     assert sarvam.ai_timeout_seconds() == 90.0
     monkeypatch.setenv("AUTO_FORM_AI_TIMEOUT_SECONDS", "12")
     assert sarvam.ai_timeout_seconds() == 12.0
+
+
+def test_parse_document_creates_polls_and_reads_zip() -> None:
+    import io
+    import zipfile
+
+    archive = io.BytesIO()
+    with zipfile.ZipFile(archive, "w") as z:
+        z.writestr("bill/bill.md", "# Bill\n\nAmount due 1,234")
+        z.writestr("bill/manifest.json", "{}")
+    states = iter(["running", "completed"])
+
+    def handler(request: httpx.Request, n: int) -> httpx.Response:
+        path = request.url.path
+        if path.endswith("/job/parse"):
+            assert request.headers["api-subscription-key"] == "k"
+            assert b'name="output_format"' in request.content and b"md" in request.content
+            return httpx.Response(200, json={"job_id": "j1", "status": "pending"})
+        if path.endswith("/j1/status"):
+            return httpx.Response(200, json={"status": next(states)})
+        if path.endswith("/j1/download-url"):
+            return httpx.Response(200, json={"method": "GET", "url": "https://files.example/z"})
+        return httpx.Response(200, content=archive.getvalue())
+
+    client, seen = _client(handler, doc_poll_seconds=0)
+
+    assert client.parse_document(b"%PDF", "bill.pdf", timeout=5) == "# Bill\n\nAmount due 1,234"
+    assert [r.url.path for r in seen][-1] == "/z"
+
+
+def test_parse_document_failed_job_raises() -> None:
+    def handler(request: httpx.Request, n: int) -> httpx.Response:
+        if request.url.path.endswith("/job/parse"):
+            return httpx.Response(200, json={"job_id": "j2"})
+        return httpx.Response(200, json={"status": "failed"})
+
+    client, _ = _client(handler, doc_poll_seconds=0)
+
+    with pytest.raises(AIUnavailable, match="could not read"):
+        client.parse_document(b"x", "a.png", timeout=5)
