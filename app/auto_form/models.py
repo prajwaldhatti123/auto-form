@@ -280,3 +280,109 @@ class WorkspaceUpdateRequest(BaseModel):
 
 class MemberAddRequest(BaseModel):
     username: str = Field(min_length=1, max_length=32)
+
+
+# ---------------------------------------------------------------- brain
+
+from pydantic.alias_generators import to_camel  # noqa: E402
+
+
+class CamelModel(BaseModel):
+    model_config = ConfigDict(populate_by_name=True, alias_generator=to_camel)
+
+
+FactKind = Literal["fact", "story"]
+FactStatus = Literal["suggested", "confirmed", "rejected"]
+FactPeriod = Literal["year", "month", "none"]
+
+
+class BrainFact(CamelModel):
+    id: str
+    label: str
+    value: str
+    unit: str
+    period: str
+    kind: FactKind
+    source_id: str | None = None
+    source_name: str | None = None
+    page: int | None = None
+    confidence: float
+    status: FactStatus
+    sensitive: bool
+    edited: bool
+    source_deleted: bool
+
+
+class BrainFactList(CamelModel):
+    items: list[BrainFact]
+
+
+class FactCreateRequest(CamelModel):
+    label: str = Field(min_length=1, max_length=120)
+    value: str = Field(min_length=1, max_length=2000)
+    unit: str = Field(default="none", max_length=12)
+    period: FactPeriod = "none"
+    kind: FactKind = "fact"
+    sensitive: bool | None = None
+
+
+class FactUpdateRequest(CamelModel):
+    label: str | None = Field(default=None, min_length=1, max_length=120)
+    value: str | None = Field(default=None, min_length=1, max_length=2000)
+    unit: str | None = Field(default=None, max_length=12)
+    period: FactPeriod | None = None
+    kind: FactKind | None = None
+    status: FactStatus | None = None
+    sensitive: bool | None = None
+
+
+class StandingAnswer(CamelModel):
+    id: str
+    question: str
+    answer: str
+    updated_at: str
+
+
+class StandingAnswerList(CamelModel):
+    items: list[StandingAnswer]
+
+
+class StandingAnswerRequest(CamelModel):
+    question: str = Field(min_length=1, max_length=500)
+    answer: str = Field(min_length=1, max_length=2000)
+
+
+class PastAnswer(CamelModel):
+    id: str
+    company: str | None = None
+    role: str | None = None
+    question: str
+    answer: str
+    edited_by_user: bool
+    url: str
+    created_at: str
+
+
+class PastAnswerList(CamelModel):
+    items: list[PastAnswer]
+
+
+class PastAnswerUpdateRequest(CamelModel):
+    answer: str = Field(min_length=1, max_length=5000)
+
+
+class WritingNotes(CamelModel):
+    notes: str = Field(default="", max_length=2000)
+
+
+class AIUsage(CamelModel):
+    requests: int
+    prompt_tokens: int
+    completion_tokens: int
+    estimated_inr: float
+
+
+class AIStatus(CamelModel):
+    key_set: bool
+    model: str
+    usage_this_month: AIUsage

@@ -356,3 +356,200 @@ def category_changes(
         if before != [field["key"] for field in document["fields"]]:
             changes.append({"kind": "updated", "label": "Field order"})
     return changes
+
+
+# ---------------------------------------------------------------- brain lists
+
+FACT_INSTRUCTIONS = [
+    "These are Auto Form facts: what the app knows about you, used to fill and write form answers.",
+    "Edit them, then paste the whole JSON back into Auto Form. It is checked before saving.",
+    "Each item needs a label and a value. Delete an item to delete that fact. Add an item to add one.",
+    "kind is fact (a single value) or story (a sentence or two about an achievement or project).",
+    "unit is a currency code such as INR or USD for money, otherwise none.",
+    "period is year or month for amounts paid per period, otherwise none.",
+    "status is suggested, confirmed or rejected. sensitive true keeps a fact away from the AI.",
+    "id identifies an existing fact: leave it as it is, and leave it out for new facts.",
+]
+
+STANDING_INSTRUCTIONS = [
+    "These are your standing answers: your own fixed answers to declaration questions on forms,",
+    "such as whether you use AI tools, visa sponsorship or consent boxes. The AI never answers these itself.",
+    "Each item needs a question and an answer. Delete an item to delete it. Add an item to add one.",
+    "id identifies an existing answer: leave it as it is, and leave it out for new ones.",
+]
+
+PAST_INSTRUCTIONS = [
+    "These are answers filled on earlier forms. The AI reads them to keep your voice and stay consistent.",
+    "Edit the answer text to how you would say it. Delete an item to forget it.",
+    "id identifies an existing answer: leave it as it is. New items need a question and an answer.",
+]
+
+_FACT_KINDS = ("fact", "story")
+_FACT_STATUSES = ("suggested", "confirmed", "rejected")
+_FACT_PERIODS = ("year", "month", "none")
+
+
+def export_facts(facts: list[dict[str, Any]]) -> str:
+    return _dump({
+        "_instructions": FACT_INSTRUCTIONS,
+        "facts": [
+            {name: fact[name] for name in
+             ("id", "label", "value", "unit", "period", "kind", "status", "sensitive")}
+            | ({"_source": f"{fact['source_name']}" + (f", page {fact['page']}" if fact["page"] else "")}
+               if fact.get("source_name") else {})
+            for fact in facts
+        ],
+    })
+
+
+def export_standing_answers(items: list[dict[str, Any]]) -> str:
+    return _dump({
+        "_instructions": STANDING_INSTRUCTIONS,
+        "answers": [{"id": a["id"], "question": a["question"], "answer": a["answer"]} for a in items],
+    })
+
+
+def export_past_answers(items: list[dict[str, Any]]) -> str:
+    return _dump({
+        "_instructions": PAST_INSTRUCTIONS,
+        "answers": [
+            {name: a[name] for name in ("id", "company", "role", "question", "answer")} for a in items
+        ],
+    })
+
+
+def _read_list(text: str, name: str) -> tuple[list[tuple[str, dict[str, Any]]], list[dict[str, Any]]]:
+    document = parse_object(text)
+    errors = _unknown_keys(document, {name}, "")
+    raw = document.get(name)
+    if not isinstance(raw, list):
+        errors.append(_problem(name, f'Expected a list, like "{name}": [ {{ … }} ].'))
+        raise JsonProblems(errors)
+    if len(raw) > 500:
+        errors.append(_problem(name, "Too many items: the limit is 500."))
+        raise JsonProblems(errors)
+    items = []
+    for index, item in enumerate(raw):
+        path = f"{name}[{index}]"
+        if not isinstance(item, dict):
+            errors.append(_problem(path, "Each item must be an object."))
+            continue
+        items.append((path, item))
+    return items, errors
+
+
+def _text(item: dict[str, Any], key: str, path: str, errors: list, *, limit: int,
+          required: bool, default: str = "") -> str:
+    raw = item.get(key, None)
+    if raw is None:
+        if required:
+            errors.append(_problem(f"{path}.{key}", "Required, as text in double quotes."))
+        return default
+    if not isinstance(raw, str):
+        errors.append(_problem(f"{path}.{key}", "Must be text in double quotes."))
+        return default
+    value = raw.strip()
+    if required and not value:
+        errors.append(_problem(f"{path}.{key}", "Cannot be empty."))
+    if len(value) > limit:
+        errors.append(_problem(f"{path}.{key}", f"Too long: the limit is {limit} characters."))
+    return value
+
+
+def _choice(item: dict[str, Any], key: str, path: str, errors: list, options: tuple[str, ...],
+            default: str) -> str:
+    raw = item.get(key, default)
+    if raw not in options:
+        errors.append(_problem(f"{path}.{key}", f"Use one of: {', '.join(options)}."))
+        return default
+    return raw
+
+
+def _id(item: dict[str, Any], path: str, errors: list, known: set[str], seen: set[str]) -> str | None:
+    raw = item.get("id")
+    if raw is None:
+        return None
+    if not isinstance(raw, str) or raw not in known:
+        errors.append(_problem(f"{path}.id", "Unknown id. Leave id as it was, or remove it for a new item."))
+        return None
+    if raw in seen:
+        errors.append(_problem(f"{path}.id", f'"{raw}" is used twice. Remove id from the new item.'))
+    seen.add(raw)
+    return raw
+
+
+def read_facts(text: str, current: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    items, errors = _read_list(text, "facts")
+    known = {fact["id"] for fact in current}
+    seen: set[str] = set()
+    facts = []
+    for path, item in items:
+        errors += _unknown_keys(item, {"id", "label", "value", "unit", "period", "kind", "status",
+                                       "sensitive"}, f"{path}.")
+        sensitive = item.get("sensitive")
+        if sensitive is not None and not isinstance(sensitive, bool):
+            errors.append(_problem(f"{path}.sensitive", "Use true or false, without quotes."))
+            sensitive = None
+        facts.append({
+            "id": _id(item, path, errors, known, seen),
+            "label": _text(item, "label", path, errors, limit=120, required=True),
+            "value": _text(item, "value", path, errors, limit=2000, required=True),
+            "unit": _text(item, "unit", path, errors, limit=12, required=False, default="none") or "none",
+            "period": _choice(item, "period", path, errors, _FACT_PERIODS, "none"),
+            "kind": _choice(item, "kind", path, errors, _FACT_KINDS, "fact"),
+            "status": _choice(item, "status", path, errors, _FACT_STATUSES, "confirmed"),
+            "sensitive": sensitive,
+        })
+    if errors:
+        raise JsonProblems(errors)
+    return facts
+
+
+def read_standing_answers(text: str, current: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    items, errors = _read_list(text, "answers")
+    known = {a["id"] for a in current}
+    seen: set[str] = set()
+    answers = []
+    for path, item in items:
+        errors += _unknown_keys(item, {"id", "question", "answer"}, f"{path}.")
+        answers.append({
+            "id": _id(item, path, errors, known, seen),
+            "question": _text(item, "question", path, errors, limit=500, required=True),
+            "answer": _text(item, "answer", path, errors, limit=2000, required=True),
+        })
+    if errors:
+        raise JsonProblems(errors)
+    return answers
+
+
+def read_past_answers(text: str, current: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    items, errors = _read_list(text, "answers")
+    known = {a["id"] for a in current}
+    seen: set[str] = set()
+    answers = []
+    for path, item in items:
+        errors += _unknown_keys(item, {"id", "company", "role", "question", "answer"}, f"{path}.")
+        answers.append({
+            "id": _id(item, path, errors, known, seen),
+            "company": _text(item, "company", path, errors, limit=120, required=False) or None,
+            "role": _text(item, "role", path, errors, limit=120, required=False) or None,
+            "question": _text(item, "question", path, errors, limit=500, required=True),
+            "answer": _text(item, "answer", path, errors, limit=5000, required=True),
+        })
+    if errors:
+        raise JsonProblems(errors)
+    return answers
+
+
+def list_changes(new: list[dict[str, Any]], current: list[dict[str, Any]], *, label_key: str,
+                 compare: tuple[str, ...]) -> list[dict[str, str]]:
+    old = {item["id"]: item for item in current}
+    changes = []
+    for item in new:
+        before = old.pop(item["id"], None) if item["id"] else None
+        if before is None:
+            changes.append({"kind": "added", "label": item[label_key]})
+        elif any(item[k] is not None and item[k] != before[k] for k in compare):
+            changes.append({"kind": "updated", "label": item[label_key]})
+    changes += [{"kind": "removed", "label": item[label_key]} for item in old.values()]
+    return changes

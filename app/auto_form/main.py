@@ -12,6 +12,8 @@ from contextlib import asynccontextmanager
 import os
 
 from . import __version__, brain_jobs, json_edit
+from .brain_api import router as brain_router
+from .brain_api import status_router as ai_status_router
 from .accounts import (
     SESSION_DAYS,
     TooManyAttempts,
@@ -110,6 +112,10 @@ app = FastAPI(
     version=__version__,
     description="Companion web app for the Auto Form browser extension.",
 )
+
+app.include_router(brain_router)
+app.include_router(ai_status_router)
+
 
 @app.get("/api/v1/health", response_model=HealthResponse)
 def health() -> HealthResponse:
