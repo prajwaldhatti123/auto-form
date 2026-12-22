@@ -132,9 +132,12 @@ Optional environment variables: `API_PORT`, `WEB_PORT`, `EXT_PORT`, `HOST`, `REL
 AI filling is on whenever the server has a Sarvam key. One key serves every account and workspace on the app.
 
 ```bash
-export SARVAM_API_KEY=<your key>   # from https://dashboard.sarvam.ai
-./dev.sh                            # restart after setting it
+cp .env.example .env    # .env is git-ignored
+# put your key (from https://dashboard.sarvam.ai) after SARVAM_API_KEY= in .env
+./dev.sh                # loads .env; restart it after changing the key
 ```
+
+An exported `SARVAM_API_KEY` works too; a value in `.env` takes its place when `./dev.sh` starts.
 
 | Variable | Default | Meaning |
 | --- | --- | --- |
@@ -156,7 +159,7 @@ To try the whole flow end to end without a key, start the backend with `AUTO_FOR
 To check the real AI with sample documents (it spends a little credit):
 
 ```bash
-cd app && SARVAM_API_KEY=<key> uv run python scripts/live_ai_check.py
+set -a && . ./.env && set +a && cd app && uv run python scripts/live_ai_check.py
 ```
 
 ### Local data
