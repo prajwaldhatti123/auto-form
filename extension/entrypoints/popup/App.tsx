@@ -6,6 +6,7 @@ import {
   CATEGORY_STORAGE_KEY,
   DEFAULT_SERVER_URL,
   FILL_CONTEXT_STORAGE_KEY,
+  LAST_RESULT_STORAGE_KEY,
   SERVER_URL_STORAGE_KEY,
   TOKEN_STORAGE_KEY,
   WORKSPACE_STORAGE_KEY,
@@ -16,6 +17,7 @@ import type {
   FieldFillResult,
   FillSuggestion,
   LastResult,
+  RuntimeMessage,
   ScanAndFillResult,
   TokenResponse,
 } from '../../lib/contracts';
@@ -80,6 +82,34 @@ function App() {
   const [notice, setNotice] = useState<string | null>(null);
   const [context, setContext] = useState('');
   const [restoredAt, setRestoredAt] = useState<number | null>(null);
+  const [tabUrl, setTabUrl] = useState<string | null>(null);
+
+  function showLast(last: LastResult) {
+    if (last.running || !last.result) {
+      setStatus('working');
+      setResult(null);
+      return;
+    }
+    setResult(last.result);
+    setStatus(last.result.ok ? 'done' : 'error');
+    setRestoredAt(last.at);
+  }
+
+  // A popup reopened while a fill runs follows it to the end.
+  useEffect(() => {
+    if (!tabUrl) {
+      return;
+    }
+    const listener = (changes: Record<string, { newValue?: unknown }>) => {
+      const last = changes[LAST_RESULT_STORAGE_KEY]?.newValue as LastResult | undefined;
+      if (last && last.url === tabUrl && last.result && status === 'working') {
+        setResult(last.result);
+        setStatus(last.result.ok ? 'done' : 'error');
+      }
+    };
+    browser.storage.session.onChanged.addListener(listener);
+    return () => browser.storage.session.onChanged.removeListener(listener);
+  }, [tabUrl, status]);
 
   const savedUrl = connection?.serverUrl ?? DEFAULT_SERVER_URL;
   const token = connection?.token ?? null;
@@ -102,10 +132,11 @@ function App() {
       browser.tabs.query({ active: true, currentWindow: true }),
     ])
       .then(([last, [tab]]) => {
+        if (tab?.url) {
+          setTabUrl(tab.url);
+        }
         if (last && tab?.url && last.url === tab.url) {
-          setResult(last.result);
-          setStatus(last.result.ok ? 'done' : 'error');
-          setRestoredAt(last.at);
+          showLast(last);
         }
       })
       .catch(() => {
@@ -501,9 +532,18 @@ function App() {
         {status === 'working' ? 'Filling… this can take a minute' : 'Scan & fill this page'}
       </button>
       {status === 'working' && (
-        <p className="hint" role="status">
-          The AI is reading the form. Keep this tab open; you can close the popup and reopen it to see the result.
-        </p>
+        <>
+          <p className="hint" role="status">
+            The AI is reading the form. Keep this tab open; you can close the popup and reopen it to see the result.
+          </p>
+          <button
+            type="button"
+            className="secondary"
+            onClick={() => void browser.runtime.sendMessage({ type: 'AUTO_FORM_CANCEL_FILL' } satisfies RuntimeMessage)}
+          >
+            Cancel
+          </button>
+        </>
       )}
         </>
       )}

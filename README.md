@@ -145,9 +145,9 @@ export SARVAM_API_KEY=<your key>   # from https://dashboard.sarvam.ai
 
 **Turn off training.** By default Sarvam may use what is sent to it to train its models and keeps it for 30 days. Whoever owns the key should turn training off in the Sarvam dashboard.
 
-**What is sent to Sarvam:** the form's field labels and options, the page title and URL, the pasted context, your non-sensitive profile, category and fact values, up to six short excerpts from your documents (at most 8,000 characters), your standing answers, writing notes and a few similar past answers. Documents are sent whole when they are read for facts, and scans or photos when they are read through Document AI.
+**What is sent to Sarvam:** the form's field labels and options, the page title and URL, the pasted context, your non-sensitive profile, category and fact values, up to six short excerpts from your documents (at most 8,000 characters), your standing answers, writing notes and a few similar past answers. Text documents are sent when they are read for facts, with ID numbers masked first, so add PAN, Aadhaar or account numbers yourself as facts. Scans and photos read through Document AI are sent as images and cannot be masked, so don't upload scans of ID cards.
 
-**What is never sent at fill time:** facts marked sensitive (government IDs such as PAN, Aadhaar and passport numbers, bank account and IFSC, card numbers, date of birth). They are detected automatically when found, you can mark any fact sensitive, and the same patterns are masked in document excerpts and pasted context. Sensitive values are still filled by plain matching where a form asks for exactly that field.
+**What is never sent at fill time:** facts, profile and category values marked or detected as sensitive (government IDs such as PAN, Aadhaar and passport numbers, bank account and IFSC, card numbers, date of birth). They are detected automatically when found, you can mark any fact sensitive, and the same patterns are masked in document excerpts and pasted context. Sensitive values are still filled by plain matching where a form asks for exactly that field.
 
 **Declarations** (AI use, "I confirm…", criminal record, visa or sponsorship, relatives at the company, consent) are only ever filled from your **standing answers**. Without one, the field is left empty and listed under *needs you* in the popup.
 

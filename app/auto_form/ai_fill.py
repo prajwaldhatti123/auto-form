@@ -19,7 +19,7 @@ from typing import Any
 
 from . import brain_db
 from .db import Scope
-from .fill_checks import DECLARATION_PATTERN, ai_tells, check_value, exact_option
+from .fill_checks import DECLARATION_PATTERN, ai_tells, check_value, declaration_value
 from .models import FieldDescriptor, FillRequest, FillResponse, FillSuggestion, NeedsYou
 from .pieces import search_terms
 from .rates import currencies_in, rates_from_inr
@@ -31,6 +31,8 @@ UNKNOWN_REASON = "Not in your brain."
 WRITING_FAILED_REASON = "The AI could not write this answer in time."
 WRONG_FORMAT_REASON = "Found a value, but not in the format this field needs."
 MIN_CALL_SECONDS = 2.0
+UNREADABLE = "The AI's answer could not be read."
+_KINDS = {"fact", "converted", "written", "declaration", "unknown"}
 
 WRITING_RULES = """\
 - First person, plain words. Write the way the applicant would talk to a hiring manager. \
@@ -212,6 +214,36 @@ def _call(client: SarvamClient, *, system: str, user: str, schema: dict[str, Any
     )
 
 
+def is_declaration(field: FieldDescriptor) -> bool:
+    return bool(DECLARATION_PATTERN.search(" ".join(filter(None, [field.label, field.help_text, field.aria_label]))))
+
+
+def hold_declarations(request: FillRequest, plain: FillResponse) -> FillResponse:
+    """Plain matching must not answer declarations either ("relatives at the company?" is not
+    the user's employer). They are left for the user, or for a standing answer in the AI step."""
+    held = {f.id for f in request.fields if not f.current_value and is_declaration(f)}
+    if not held:
+        return plain
+    return plain.model_copy(update={
+        "fills": [fill for fill in plain.fills if fill.id not in held],
+        "needs_you": [*plain.needs_you,
+                      *(NeedsYou(id=f.id, reason=DECLARATION_REASON) for f in request.fields if f.id in held)],
+    })
+
+
+def _values_reply_ok(reply: Any) -> bool:
+    if not isinstance(reply, dict) or not isinstance(reply.get("fields"), list):
+        return False
+    for entry in reply["fields"]:
+        if not isinstance(entry, dict) or not isinstance(entry.get("id"), str):
+            return False
+        if entry.get("kind") not in _KINDS or not isinstance(entry.get("used", []), list):
+            return False
+        if entry.get("value") is not None and not isinstance(entry["value"], str):
+            return False
+    return True
+
+
 def _length_target(field: FieldDescriptor) -> str:
     if field.max_length and field.max_length > 0:
         return f"at most {field.max_length} characters"
@@ -225,7 +257,11 @@ def _length_target(field: FieldDescriptor) -> str:
 def run(client: SarvamClient, scope: Scope, user_id: str, request: FillRequest, plain: FillResponse,
         candidates: list[dict[str, Any]], *, deadline: float) -> FillResponse:
     plain_by_id = {fill.id: fill for fill in plain.fills}
-    ask = [field for field in request.fields if not field.current_value]
+    sensitive_keys = {str(c["key"]) for c in candidates if c.get("sensitive")}
+    # A field plain matching filled from a sensitive value stays local: the AI is not even
+    # told the field exists, so it cannot replace the value or echo a mask.
+    kept_local = {fid for fid, fill in plain_by_id.items() if fill.matched_key in sensitive_keys}
+    ask = [field for field in request.fields if not field.current_value and field.id not in kept_local]
     if not ask:
         return plain.model_copy(update={"ai_status": "ok"})
 
@@ -268,15 +304,18 @@ def run(client: SarvamClient, scope: Scope, user_id: str, request: FillRequest, 
 
     try:
         reply = _call(client, system=VALUES_SYSTEM, user=values_prompt, schema=VALUES_SCHEMA,
-                      name="fill_values", max_tokens=6000, deadline=deadline)
+                      name="fill_values", max_tokens=max(6000, min(16000, 2000 + 150 * len(ask))),
+                      deadline=deadline)
     except AIUnavailable as exc:
         return plain.model_copy(update={"ai_status": "unavailable", "ai_message": str(exc)})
+    if not _values_reply_ok(reply):
+        return plain.model_copy(update={"ai_status": "unavailable", "ai_message": UNREADABLE})
 
     entries = {str(e.get("id")): e for e in reply.get("fields") or [] if isinstance(e, dict)}
     company = (reply.get("company") or None) if isinstance(reply.get("company"), str) else None
     role = (reply.get("role") or None) if isinstance(reply.get("role"), str) else None
 
-    fills: dict[str, FillSuggestion] = {}
+    fills: dict[str, FillSuggestion] = {fid: plain_by_id[fid] for fid in kept_local}
     needs: dict[str, str] = {}
     to_write: list[FieldDescriptor] = []
 
@@ -310,17 +349,13 @@ def run(client: SarvamClient, scope: Scope, user_id: str, request: FillRequest, 
         declaration_text = " ".join(filter(None, [field.label, field.help_text, field.aria_label]))
 
         if kind == "declaration" or DECLARATION_PATTERN.search(declaration_text):
+            # The model only points at which standing answer applies; the value always comes
+            # from the user's own words, so pasted text cannot flip a declaration.
             answer = standing.get(str(entry.get("standing_answer_id") or ""))
-            chosen = None
-            if answer is not None:
-                if field.options:
-                    chosen = exact_option(value or "", field.options) or exact_option(
-                        answer["answer"], field.options)
-                elif field.tag == "checkbox":
-                    chosen = (value or "").lower() if (value or "").lower() in {"checked", "unchecked"} else None
-                else:
-                    chosen = answer["answer"]
+            chosen = declaration_value(field, answer["answer"]) if answer is not None else None
             if chosen:
+                chosen, _problem = check_value(field, chosen, "declaration", [])
+            if chosen and answer is not None:
                 ai_fill(field, chosen, "declaration", [f"standing:{answer['id']}"], confidence)
             else:
                 needs[field.id] = DECLARATION_REASON
@@ -395,17 +430,20 @@ def _write(client: SarvamClient, scope: Scope, user_id: str, request: FillReques
         "Questions to answer:\n" + json.dumps(questions, ensure_ascii=False),
     ]))
     reply = _call(client, system=WRITING_SYSTEM, user=prompt, schema=WRITING_SCHEMA,
-                  name="fill_writing", max_tokens=8000, deadline=deadline)
+                  name="fill_writing", max_tokens=max(8000, min(16000, 1500 * len(fields))), deadline=deadline)
+    if not isinstance(reply, dict) or not isinstance(reply.get("answers"), list):
+        raise AIUnavailable(UNREADABLE)
 
     by_id = {field.id: field for field in fields}
     results: dict[str, tuple[str, list[str], bool]] = {}
     to_fix: list[dict[str, Any]] = []
-    for answer in reply.get("answers") or []:
+    for answer in [a for a in reply["answers"] if isinstance(a, dict)]:
         field = by_id.get(str(answer.get("id")))
         text = str(answer.get("text") or "").strip()
         if field is None or not text:
             continue
-        used = [u for u in answer.get("used") or [] if isinstance(u, str)]
+        raw_used = answer.get("used")
+        used = [u for u in raw_used if isinstance(u, str)] if isinstance(raw_used, list) else []
         problems = ai_tells(text)
         if field.max_length and len(text) > field.max_length:
             problems.append(f"longer than {field.max_length} characters")
@@ -424,7 +462,12 @@ def _write(client: SarvamClient, scope: Scope, user_id: str, request: FillReques
                           schema=WRITING_SCHEMA, name="fill_rewrite", max_tokens=6000, deadline=deadline)
         except AIUnavailable:
             fixed = {"answers": []}
-        rewritten = {str(a.get("id")): str(a.get("text") or "").strip() for a in fixed.get("answers") or []}
+        fixed_answers = fixed.get("answers") if isinstance(fixed, dict) else None
+        rewritten = {
+            str(a.get("id")): str(a.get("text") or "").strip()
+            for a in (fixed_answers if isinstance(fixed_answers, list) else [])
+            if isinstance(a, dict)
+        }
         for item in to_fix:
             field = by_id[item["id"]]
             text = rewritten.get(item["id"]) or ""

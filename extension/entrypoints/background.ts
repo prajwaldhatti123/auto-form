@@ -38,8 +38,11 @@ async function scanTab(tabId: number): Promise<ScanResult | null> {
   }
 }
 
-async function saveLastResult(url: string, result: ScanAndFillResult): Promise<void> {
-  const last: LastResult = { url, at: Date.now(), result };
+// The fill in progress, so the popup can cancel it.
+let activeFill: AbortController | null = null;
+
+async function saveLastResult(url: string, result: ScanAndFillResult | null): Promise<void> {
+  const last: LastResult = result ? { url, at: Date.now(), result } : { url, at: Date.now(), running: true };
   try {
     await browser.storage.session.set({ [LAST_RESULT_STORAGE_KEY]: last });
   } catch {
@@ -47,10 +50,16 @@ async function saveLastResult(url: string, result: ScanAndFillResult): Promise<v
   }
 }
 
-async function fetchFill(request: FillRequest): Promise<{ response: FillResponse } | { error: string }> {
+async function fetchFill(
+  request: FillRequest,
+  controller: AbortController,
+): Promise<{ response: FillResponse } | { error: string }> {
   const connection = await getConnection();
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), FILL_TIMEOUT_MS);
+  let timedOut = false;
+  const timer = setTimeout(() => {
+    timedOut = true;
+    controller.abort();
+  }, FILL_TIMEOUT_MS);
   // Chrome stops an idle service worker after about 30 seconds; an extension API
   // call now and then keeps it alive while the AI works.
   const keepalive = setInterval(() => {
@@ -63,8 +72,11 @@ async function fetchFill(request: FillRequest): Promise<{ response: FillResponse
     }
     return { response: (await response.json()) as FillResponse };
   } catch {
-    if (controller.signal.aborted) {
+    if (timedOut) {
       return { error: 'The app took longer than two minutes to answer. Try again, or fill fewer fields.' };
+    }
+    if (controller.signal.aborted) {
+      return { error: 'Fill cancelled. Nothing was changed on the page.' };
     }
     return {
       error: `Could not reach the Auto Form app at ${connection.serverUrl}. Is it running and reachable?`,
@@ -88,19 +100,35 @@ async function saveAnswers(payload: AnswersRequest): Promise<void> {
 }
 
 async function scanAndFill(categoryId?: string | null, context = ''): Promise<ScanAndFillResult> {
-  const result = await runFill(categoryId, context);
+  // The tab is fixed when the fill starts: switching tabs during a long AI wait must not
+  // file the result under the other page.
+  activeFill?.abort();
+  const controller = new AbortController();
+  activeFill = controller; // before any await, so Cancel always finds it
   const [tab] = await browser.tabs.query({ active: true, currentWindow: true });
-  await saveLastResult(tab?.url ?? '', result);
-  return result;
+  const url = tab?.url ?? '';
+  await saveLastResult(url, null);
+  try {
+    const result = await runFill(tab, categoryId, context, controller);
+    await saveLastResult(url, result);
+    return result;
+  } finally {
+    if (activeFill === controller) {
+      activeFill = null;
+    }
+  }
 }
 
-async function runFill(categoryId: string | null | undefined, context: string): Promise<ScanAndFillResult> {
+async function runFill(
+  tab: Browser.tabs.Tab | undefined,
+  categoryId: string | null | undefined,
+  context: string,
+  controller: AbortController,
+): Promise<ScanAndFillResult> {
   const connection = await getConnection();
   if (!connection.token || !connection.workspaceId) {
     return { ok: false, error: 'Log in and choose a workspace first.' };
   }
-
-  const [tab] = await browser.tabs.query({ active: true, currentWindow: true });
 
   if (!tab?.id) {
     return { ok: false, error: 'No active tab found.' };
@@ -132,9 +160,12 @@ async function runFill(categoryId: string | null | undefined, context: string): 
     pageHeading: scan.pageHeading,
   };
 
-  const fetched = await fetchFill(request);
+  const fetched = await fetchFill(request, controller);
   if ('error' in fetched) {
     return { ok: false, error: fetched.error };
+  }
+  if (controller.signal.aborted) {
+    return { ok: false, error: 'Fill cancelled. Nothing was changed on the page.' };
   }
   const fillResponse = fetched.response;
   const fills = fillResponse.fills ?? [];
@@ -169,6 +200,12 @@ export default defineBackground(() => {
           } satisfies ScanAndFillResult);
         });
       return true;
+    }
+
+    if (message?.type === 'AUTO_FORM_CANCEL_FILL') {
+      activeFill?.abort();
+      sendResponse(true);
+      return false;
     }
 
     if (message?.type === 'AUTO_FORM_LAST_RESULT') {

@@ -127,7 +127,10 @@ export function SettingsPage() {
                 <span className="sr-only">(opens in a new tab)</span>
               </a>
               <p className="mt-1.5 text-muted-foreground">
-                Facts you mark sensitive, like PAN, Aadhaar, bank details and date of birth, are never sent.
+                Values that look like IDs (PAN, Aadhaar, passport, bank account, card numbers, date of birth),
+                and any fact you mark sensitive, are kept on this machine when filling forms and are masked in
+                text documents before they are read. Scans and photos are the exception: the image itself is sent
+                to Sarvam to be read, so don&apos;t upload scans of ID cards.
               </p>
             </div>
           </div>

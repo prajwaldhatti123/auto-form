@@ -40,7 +40,9 @@ export type ScanAndFillResult =
 export interface LastResult {
   url: string;
   at: number;
-  result: ScanAndFillResult;
+  /** Missing while the fill is still running. */
+  result?: ScanAndFillResult;
+  running?: boolean;
 }
 
 export type RuntimeMessage =
@@ -53,4 +55,5 @@ export type RuntimeMessage =
       meta?: { company: string | null; role: string | null };
     }
   | { type: 'AUTO_FORM_LAST_RESULT' }
+  | { type: 'AUTO_FORM_CANCEL_FILL' }
   | { type: 'AUTO_FORM_SAVE_ANSWERS'; payload: AnswersRequest };

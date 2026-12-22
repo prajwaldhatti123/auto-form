@@ -4,6 +4,7 @@ import re
 from collections.abc import Mapping, Sequence
 from typing import Any
 
+from .sensitive import is_sensitive
 from .models import FieldDescriptor, FillRequest, FillResponse, FillSuggestion
 from .profile_fields import BUILTIN_PROFILE_FIELDS, DEFAULT_PROFILE_VALUES
 
@@ -126,6 +127,10 @@ def brain_candidates(
     sensitive ones out while plain matching still fills them.
     """
     candidates = _profile_fields([*profile_fields, *category_fields])
+    # Profile and category values can be IDs too (a passport number in a Visa category).
+    for candidate in candidates:
+        candidate["sensitive"] = bool(candidate.get("sensitive")) or is_sensitive(
+            candidate["label"], candidate["value"])
     for fact in facts:
         if fact.get("status") == "rejected":
             continue
@@ -139,7 +144,7 @@ def brain_candidates(
             "source_name": fact.get("source_name"),
             "source_kind": None,
             "is_custom": True,
-            "sensitive": bool(fact.get("sensitive")),
+            "sensitive": bool(fact.get("sensitive")) or is_sensitive(str(fact["label"]), str(fact["value"])),
             "fact_kind": fact.get("kind", "fact"),
             "status": fact.get("status"),
             "unit": fact.get("unit"),
@@ -158,20 +163,26 @@ def match_field(field: FieldDescriptor, profile: ProfileData = None) -> dict[str
     fields = _profile_fields(profile)
     by_key = {candidate["key"]: candidate for candidate in fields}
 
-    custom_fields = [
-        candidate
-        for candidate in fields
-        if candidate["is_custom"]
-        and candidate.get("fact_kind") != "story"
-        and candidate["value"].strip()
-        and len(_normalize(candidate["label"])) >= 2
-    ]
-    custom_fields.sort(key=lambda candidate: len(_normalize(candidate["label"])), reverse=True)
+    def by_label(candidates: list[dict[str, Any]]) -> dict[str, Any] | None:
+        usable = [
+            candidate for candidate in candidates
+            if candidate.get("fact_kind") != "story"
+            and candidate["value"].strip()
+            and len(_normalize(candidate["label"])) >= 2
+        ]
+        usable.sort(key=lambda candidate: len(_normalize(candidate["label"])), reverse=True)
+        for candidate in usable:
+            phrase = _normalize(candidate["label"])
+            if re.search(rf"\b{re.escape(phrase)}\b", haystack):
+                return candidate
+        return None
 
-    for candidate in custom_fields:
-        phrase = _normalize(candidate["label"])
-        if re.search(rf"\b{re.escape(phrase)}\b", haystack):
-            return candidate
+    # Category fields first, then the user's own profile, and facts read from documents
+    # last: an offer letter's "Email: hr@acme.com" must not beat the saved email.
+    is_fact = lambda candidate: str(candidate["key"]).startswith("fact:")  # noqa: E731
+    match = by_label([c for c in fields if c["is_custom"] and not is_fact(c)])
+    if match:
+        return match
 
     for key, keywords in _FIELD_RULES:
         for keyword in keywords:
@@ -181,7 +192,8 @@ def match_field(field: FieldDescriptor, profile: ProfileData = None) -> dict[str
                     return candidate
                 break
 
-    return None
+    facts = [c for c in fields if is_fact(c)]
+    return by_label([c for c in facts if c.get("status") == "confirmed"]) or by_label(facts)
 
 
 def build_fill_response(request: FillRequest, profile: ProfileData = None) -> FillResponse:

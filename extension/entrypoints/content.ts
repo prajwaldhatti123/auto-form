@@ -32,7 +32,9 @@ let entries = new Map<string, Entry>();
 let scannedValues = new Map<string, string | null>();
 let nextFieldNumber = 0;
 // Written answers filled on this page, kept so the final text can be saved on submit.
-let writtenFills = new Map<string, { question: string; value: string }>();
+// Keyed by the element, not the scan id: a rescan reuses ids for different fields.
+let writtenFills = new Map<SingleField, { question: string; value: string; sent: string | null }>();
+const PLACEHOLDER_OPTION = /^(|-+.*|select\b.*|choose\b.*|pick\b.*|please\b.*|none selected)$/i;
 let lastMeta: { company: string | null; role: string | null } = { company: null, role: null };
 
 function cleanText(value: string | null | undefined): string | null {
@@ -157,7 +159,18 @@ function currentValueOf(entry: Entry): string | null {
   if (entry.kind === 'checkbox') {
     return entry.el.checked ? 'checked' : null;
   }
-  return cleanText(entry.el.value);
+  const el = entry.el;
+  if (el instanceof HTMLSelectElement) {
+    // "Select country" shown first is a placeholder, not an answer the user gave.
+    const option = el.options[el.selectedIndex];
+    if (!option || option.disabled || option.value === '') {
+      return null;
+    }
+    if (el.selectedIndex === 0 && !option.defaultSelected && PLACEHOLDER_OPTION.test(option.text.trim())) {
+      return null;
+    }
+  }
+  return cleanText(el.value);
 }
 
 function numberAttr(el: Element, name: string): string | null {
@@ -435,8 +448,8 @@ function applyFills(
       if (style) {
         mark(entry, style);
       }
-      if (fill.kind === 'written') {
-        writtenFills.set(fill.id, { question: questionOf(fill.id), value: fill.value });
+      if (fill.kind === 'written' && entry.kind === 'single') {
+        writtenFills.set(entry.el, { question: questionOf(fill.id), value: fill.value, sent: null });
       }
     } else {
       skipped += 1;
@@ -458,19 +471,24 @@ function applyFills(
   return { results, filled, skipped };
 }
 
-function onSubmit(): void {
+function saveWrittenAnswers(form: HTMLFormElement | null): void {
   if (writtenFills.size === 0) {
     return;
   }
-  const answers = Array.from(writtenFills.entries()).flatMap(([id, written]) => {
-    const entry = entries.get(id);
-    if (!entry || entry.kind !== 'single') {
+  // Only the form being submitted: a header search box submitting must not save the application.
+  const answers = Array.from(writtenFills.entries()).flatMap(([el, written]) => {
+    if (!el.isConnected || (form && !form.contains(el)) || (!form && el.form)) {
       return [];
     }
-    const answer = entry.el.value.trim();
-    return answer ? [{ question: written.question, answer, edited: answer !== written.value.trim() }] : [];
+    const answer = el.value.trim();
+    if (!answer || answer === written.sent) {
+      return [];
+    }
+    // Not cleared: if the page's validation stops this submit, the next one saves the final text,
+    // and the server keeps one answer per page and question.
+    written.sent = answer;
+    return [{ question: written.question, answer, edited: answer !== written.value.trim() }];
   });
-  writtenFills = new Map();
   if (answers.length === 0) {
     return;
   }
@@ -495,7 +513,27 @@ export default defineContentScript({
     }
     scope[readyFlag] = true;
 
-    document.addEventListener('submit', onSubmit, true);
+    document.addEventListener(
+      'submit',
+      (event) => saveWrittenAnswers(event.target instanceof HTMLFormElement ? event.target : null),
+      true,
+    );
+    // Many apply buttons send the form from script, with no submit event.
+    document.addEventListener(
+      'click',
+      (event) => {
+        const target = event.target instanceof Element ? event.target : null;
+        const button = target?.closest('button, input[type="submit"], [role="button"]');
+        if (!button) {
+          return;
+        }
+        const text = (button.textContent || (button as HTMLInputElement).value || '').trim();
+        if (/\b(submit|apply|send)\b/i.test(text)) {
+          saveWrittenAnswers(button.closest('form'));
+        }
+      },
+      true,
+    );
 
     browser.runtime.onMessage.addListener((message: RuntimeMessage, _sender, sendResponse) => {
       if (message?.type === 'AUTO_FORM_SCAN') {

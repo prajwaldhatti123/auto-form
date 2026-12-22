@@ -5,9 +5,9 @@ from __future__ import annotations
 from typing import Any
 
 from .sarvam import SarvamClient
-from .sensitive import is_sensitive
+from .sensitive import is_sensitive, redact
 
-PART_CHARS = 60_000
+PART_CHARS = 30_000
 
 FACT_SCHEMA: dict[str, Any] = {
     "type": "object",
@@ -84,11 +84,12 @@ def extract_facts(
         reply = client.chat_json(
             [
                 {"role": "system", "content": SYSTEM},
-                {"role": "user", "content": f"Document: {document_name}\n\n{part}"},
+                # ID numbers never leave the machine, even when reading a document.
+                {"role": "user", "content": f"Document: {document_name}\n\n{redact(part)}"},
             ],
             FACT_SCHEMA,
             name="facts",
-            max_tokens=4000,
+            max_tokens=8000,
             reasoning_effort="low",
             timeout=timeout,
         )

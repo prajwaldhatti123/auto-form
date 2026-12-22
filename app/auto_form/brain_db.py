@@ -122,7 +122,7 @@ def update_fact(scope: Scope, fact_id: str, changes: dict[str, Any]) -> dict[str
     updates = {key: value for key, value in changes.items() if key in FACT_FIELDS}
     marks_edit = any(
         key in _EDIT_MARKING and str(value).strip() != current[key] for key, value in updates.items()
-    )
+    ) or ("sensitive" in updates and bool(updates["sensitive"]) != bool(current["sensitive"]))
     if "sensitive" in updates:
         updates["sensitive"] = int(bool(updates["sensitive"]))
     for key in ("label", "value"):
@@ -160,9 +160,23 @@ def replace_source_facts(scope: Scope, source_id: str, facts: list[dict[str, Any
             """,
             (scope.workspace_id, source_id),
         )
+        # Facts the user kept (confirmed, rejected, edited) are not added again.
+        kept = {
+            (str(label).strip().lower(), str(value).strip())
+            for label, value in conn.execute(
+                "SELECT label, value FROM brain_facts WHERE workspace_id = ? AND source_id = ?",
+                (scope.workspace_id, source_id),
+            )
+        }
+        added = 0
         for fields in facts:
+            key = (str(fields.get("label", "")).strip().lower(), str(fields.get("value", "")).strip())
+            if key in kept:
+                continue
+            kept.add(key)
             _insert_fact(conn, scope, {**fields, "source_id": source_id})
-    return len(facts)
+            added += 1
+    return added
 
 
 # ---------------------------------------------------------------- pieces
@@ -377,6 +391,11 @@ def add_past_answers(scope: Scope, user_id: str, items: list[dict[str, Any]]) ->
         if str(item.get("answer") or "").strip() and str(item.get("question") or "").strip()
     ]
     with _connect() as conn:
+        # Submitting the same form again (or after a failed validation) replaces the earlier text.
+        conn.executemany(
+            "DELETE FROM past_answers WHERE workspace_id = ? AND user_id = ? AND url = ? AND question = ?",
+            [(scope.workspace_id, user_id, row[8], row[5]) for row in rows if row[8]],
+        )
         conn.executemany(
             """
             INSERT INTO past_answers (id, workspace_id, user_id, company, role, question, answer,

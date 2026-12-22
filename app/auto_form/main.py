@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import logging
 import os
 import time
 import uuid
@@ -109,6 +110,8 @@ async def lifespan(_app: FastAPI):
         brain_jobs.start_worker()
     yield
 
+
+logger = logging.getLogger("auto_form")
 
 app = FastAPI(
     lifespan=lifespan,
@@ -663,11 +666,16 @@ def fill(scope: CurrentScope, user: CurrentUser, request: FillRequest) -> FillRe
         ]
 
     candidates = brain_candidates(profile_fields, category_fields, brain_db.list_facts(scope))
-    response = build_fill_response(request, candidates)
+    response = ai_fill.hold_declarations(request, build_fill_response(request, candidates))
     client = get_client()
     if client is not None:
-        response = ai_fill.run(client, scope, user["id"], request, response, candidates,
-                               deadline=time.monotonic() + ai_timeout_seconds())
+        try:
+            response = ai_fill.run(client, scope, user["id"], request, response, candidates,
+                                   deadline=time.monotonic() + ai_timeout_seconds())
+        except Exception:  # noqa: BLE001 - the form still gets plain matching's values
+            logger.exception("AI fill failed")
+            response = response.model_copy(update={"ai_status": "unavailable",
+                                                   "ai_message": "The AI step failed."})
     page_label = request.title.strip() or "a page"
     category_suffix = f' using "{category_name}"' if category_name else ""
     log_activity(

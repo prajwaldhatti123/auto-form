@@ -20,11 +20,15 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 ### Changed
 
 - **Data sources** became the Documents tab of the Brain page; `/data-sources` redirects there.
-- Plain matching also uses facts (rejected facts and stories are skipped), and never fills a field that already had a value.
+- Plain matching also uses facts (rejected facts and stories are skipped), and never fills a field that already had a value. Your profile and category values come before facts read from documents, and confirmed facts before ones still to check.
+- Declarations are never filled by plain matching, with or without AI. Their value always comes from your own standing answer; the AI only says which one applies.
+- Values too long for a field: written answers are shortened at a sentence end, phone numbers lose spaces or the country code, and anything else (emails, IDs) is left for you instead of being cut.
+- Reading a document again keeps the facts you confirmed, rejected or marked sensitive.
+- Extension: placeholder options such as "Select country" count as empty; written answers are saved only from the form that is submitted, also when the apply button sends it from script, and one past answer is kept per page and question. The popup has a Cancel button and follows a fill still running when reopened.
 
 ### Security
 
-- Facts marked sensitive (detected automatically for PAN, Aadhaar, passport, bank account, IFSC, card numbers and date of birth) are never sent to Sarvam at fill time, and the same patterns are masked in document excerpts and pasted context. The key stays on the server.
+- Facts, profile and category values marked or detected as sensitive (PAN, Aadhaar, passport, bank account, IFSC, card numbers and date of birth) are never sent to Sarvam at fill time, and fields filled from them are not shown to the AI at all. The same patterns are masked in document excerpts, pasted context and text documents read for facts. Scans and photos are sent as images and cannot be masked. The key stays on the server.
 
 ## [0.2.0] - 2026-12-21
 

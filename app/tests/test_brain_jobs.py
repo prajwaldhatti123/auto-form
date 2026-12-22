@@ -204,7 +204,7 @@ def test_sensitive_fact_flagged() -> None:
 
 
 def test_duplicate_facts_from_parts_merged() -> None:
-    long_text = ("Annual CTC 1800000. " * 4000).encode()  # > 60,000 chars -> 2 parts
+    long_text = ("Annual CTC 1800000. " * 2000).encode()  # 40,000 chars -> 2 parts
     sarvam.set_client(FakeSarvam([facts_reply({}), facts_reply({})]))
     source = upload("long.txt", long_text, "text/plain")
 
@@ -235,3 +235,14 @@ def test_existing_sources_without_job_are_queued() -> None:
 
     assert brain_db.get_job(scope(), old["id"])["status"] == "ready"
     assert brain_db.search_pieces(scope(), ["pune"])
+
+
+def test_extraction_parts_leave_room_for_the_answer() -> None:
+    fake = FakeSarvam([facts_reply({}), facts_reply({})])
+    sarvam.set_client(fake)
+    upload("long2.txt", ("Notice period 60 days. " * 2000).encode(), "text/plain")
+
+    brain_jobs.run_pending()
+
+    calls = [c for c in fake.calls if c["name"] == "facts"]
+    assert len(calls) == 2 and all(c["max_tokens"] >= 8000 for c in calls)
