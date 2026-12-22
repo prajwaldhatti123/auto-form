@@ -1,14 +1,19 @@
 import { browser } from 'wxt/browser';
 
 import { apiFetch, errorDetail, getConnection } from '../lib/api';
+import { FILL_TIMEOUT_MS, LAST_RESULT_STORAGE_KEY } from '../lib/constants';
 import type {
+  AnswersRequest,
   ApplyResult,
   FillRequest,
   FillResponse,
+  LastResult,
   RuntimeMessage,
   ScanAndFillResult,
   ScanResult,
 } from '../lib/contracts';
+
+const KEEPALIVE_MS = 20_000;
 
 async function scanTab(tabId: number): Promise<ScanResult | null> {
   try {
@@ -33,7 +38,63 @@ async function scanTab(tabId: number): Promise<ScanResult | null> {
   }
 }
 
-async function scanAndFill(categoryId?: string | null): Promise<ScanAndFillResult> {
+async function saveLastResult(url: string, result: ScanAndFillResult): Promise<void> {
+  const last: LastResult = { url, at: Date.now(), result };
+  try {
+    await browser.storage.session.set({ [LAST_RESULT_STORAGE_KEY]: last });
+  } catch {
+    // Session storage is a convenience; the fill already happened.
+  }
+}
+
+async function fetchFill(request: FillRequest): Promise<{ response: FillResponse } | { error: string }> {
+  const connection = await getConnection();
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), FILL_TIMEOUT_MS);
+  // Chrome stops an idle service worker after about 30 seconds; an extension API
+  // call now and then keeps it alive while the AI works.
+  const keepalive = setInterval(() => {
+    void browser.runtime.getPlatformInfo();
+  }, KEEPALIVE_MS);
+  try {
+    const response = await apiFetch(connection, '/api/v1/fill', request, controller.signal);
+    if (!response.ok) {
+      return { error: await errorDetail(response) };
+    }
+    return { response: (await response.json()) as FillResponse };
+  } catch {
+    if (controller.signal.aborted) {
+      return { error: 'The app took longer than two minutes to answer. Try again, or fill fewer fields.' };
+    }
+    return {
+      error: `Could not reach the Auto Form app at ${connection.serverUrl}. Is it running and reachable?`,
+    };
+  } finally {
+    clearTimeout(timer);
+    clearInterval(keepalive);
+  }
+}
+
+async function saveAnswers(payload: AnswersRequest): Promise<void> {
+  const connection = await getConnection();
+  if (!connection.token || !connection.workspaceId || (payload.answers ?? []).length === 0) {
+    return;
+  }
+  try {
+    await apiFetch(connection, '/api/v1/fill/answers', payload);
+  } catch {
+    // Past answers are best effort.
+  }
+}
+
+async function scanAndFill(categoryId?: string | null, context = ''): Promise<ScanAndFillResult> {
+  const result = await runFill(categoryId, context);
+  const [tab] = await browser.tabs.query({ active: true, currentWindow: true });
+  await saveLastResult(tab?.url ?? '', result);
+  return result;
+}
+
+async function runFill(categoryId: string | null | undefined, context: string): Promise<ScanAndFillResult> {
   const connection = await getConnection();
   if (!connection.token || !connection.workspaceId) {
     return { ok: false, error: 'Log in and choose a workspace first.' };
@@ -67,25 +128,15 @@ async function scanAndFill(categoryId?: string | null): Promise<ScanAndFillResul
     title: scan.title,
     categoryId: categoryId || null,
     fields: scan.fields,
-    context: '',
+    context: context.trim(),
+    pageHeading: scan.pageHeading,
   };
 
-  let fillResponse: FillResponse;
-  try {
-    const response = await apiFetch(connection, '/api/v1/fill', request);
-
-    if (!response.ok) {
-      return { ok: false, error: await errorDetail(response) };
-    }
-
-    fillResponse = (await response.json()) as FillResponse;
-  } catch {
-    return {
-      ok: false,
-      error: `Could not reach the Auto Form app at ${connection.serverUrl}. Is it running and reachable?`,
-    };
+  const fetched = await fetchFill(request);
+  if ('error' in fetched) {
+    return { ok: false, error: fetched.error };
   }
-
+  const fillResponse = fetched.response;
   const fills = fillResponse.fills ?? [];
 
   let apply: ApplyResult;
@@ -93,6 +144,8 @@ async function scanAndFill(categoryId?: string | null): Promise<ScanAndFillResul
     apply = (await browser.tabs.sendMessage(tab.id, {
       type: 'AUTO_FORM_APPLY',
       fills,
+      needsYou: fillResponse.needsYou ?? [],
+      meta: { company: fillResponse.company ?? null, role: fillResponse.role ?? null },
     } satisfies RuntimeMessage)) as ApplyResult;
   } catch {
     return {
@@ -107,7 +160,7 @@ async function scanAndFill(categoryId?: string | null): Promise<ScanAndFillResul
 export default defineBackground(() => {
   browser.runtime.onMessage.addListener((message: RuntimeMessage, _sender, sendResponse) => {
     if (message?.type === 'AUTO_FORM_SCAN_AND_FILL') {
-      scanAndFill(message.categoryId)
+      scanAndFill(message.categoryId, message.context ?? '')
         .then(sendResponse)
         .catch((error: unknown) => {
           sendResponse({
@@ -116,6 +169,19 @@ export default defineBackground(() => {
           } satisfies ScanAndFillResult);
         });
       return true;
+    }
+
+    if (message?.type === 'AUTO_FORM_LAST_RESULT') {
+      browser.storage.session
+        .get(LAST_RESULT_STORAGE_KEY)
+        .then((stored) => sendResponse((stored[LAST_RESULT_STORAGE_KEY] as LastResult | undefined) ?? null))
+        .catch(() => sendResponse(null));
+      return true;
+    }
+
+    if (message?.type === 'AUTO_FORM_SAVE_ANSWERS') {
+      void saveAnswers(message.payload);
+      return false;
     }
 
     return false;

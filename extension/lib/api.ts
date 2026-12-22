@@ -36,6 +36,7 @@ export function apiFetch(
   connection: Connection,
   path: string,
   body?: unknown,
+  signal?: AbortSignal,
 ): Promise<Response> {
   const headers: Record<string, string> = {};
   if (connection.token) {
@@ -54,6 +55,7 @@ export function apiFetch(
     body: body === undefined ? undefined : JSON.stringify(body),
     // The token identifies the extension; the web app's login cookie must not be mixed in.
     credentials: 'omit',
+    signal,
   });
 }
 

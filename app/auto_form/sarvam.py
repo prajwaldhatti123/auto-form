@@ -222,6 +222,10 @@ def set_client(client: SarvamClient | None) -> None:
 def get_client() -> SarvamClient | None:
     if _override_set:
         return _override
+    if os.environ.get("AUTO_FORM_FAKE_SARVAM") == "1":
+        from .demo_ai import DemoSarvam
+
+        return DemoSarvam()  # type: ignore[return-value]
     key = os.environ.get("SARVAM_API_KEY", "").strip()
     if not key:
         return None

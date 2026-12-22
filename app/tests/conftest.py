@@ -11,6 +11,7 @@ os.environ["AUTO_FORM_DATA_DIR"] = _TEST_DATA_DIR
 # Tests run documents jobs by hand and never reach the real Sarvam API.
 os.environ["AUTO_FORM_DISABLE_WORKER"] = "1"
 os.environ.pop("SARVAM_API_KEY", None)
+os.environ.pop("AUTO_FORM_FAKE_SARVAM", None)
 
 
 def signed_in_client(username: str, *, demo_profile: bool = False):

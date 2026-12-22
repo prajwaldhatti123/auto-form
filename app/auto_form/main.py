@@ -1,6 +1,9 @@
 from __future__ import annotations
 
+import os
+import time
 import uuid
+from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Any
 
@@ -8,10 +11,7 @@ from fastapi import FastAPI, File, Form, HTTPException, Query, Request, Response
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
-from contextlib import asynccontextmanager
-import os
-
-from . import __version__, brain_jobs, json_edit
+from . import __version__, ai_fill, brain_db, brain_jobs, json_edit
 from .brain_api import router as brain_router
 from .brain_api import status_router as ai_status_router
 from .accounts import (
@@ -62,11 +62,8 @@ from .documents import (
     default_name,
     extract_text,
 )
-import time
-
-from . import ai_fill, brain_db
-from .sarvam import ai_timeout_seconds, get_client
 from .matching import brain_candidates, build_fill_response
+from .sarvam import ai_timeout_seconds, get_client
 from .models import (
     AccountResponse,
     ActivityListResponse,
@@ -100,7 +97,8 @@ from .models import (
 from .security import SESSION_COOKIE, CurrentScope, CurrentUser, session_token
 
 BASE_DIR = Path(__file__).resolve().parent
-WEB_DIST_DIR = BASE_DIR.parents[1] / "web" / "dist"
+# AUTO_FORM_WEB_DIST serves another build, e.g. for a local browser check.
+WEB_DIST_DIR = Path(os.environ.get("AUTO_FORM_WEB_DIST") or BASE_DIR.parents[1] / "web" / "dist")
 
 init_db()
 

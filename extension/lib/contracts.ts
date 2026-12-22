@@ -13,10 +13,11 @@ export type AnswersRequest = components['schemas']['AnswersRequest'];
 export interface ScanResult {
   url: string;
   title: string;
+  pageHeading: string | null;
   fields: FieldDescriptor[];
 }
 
-export type FillStatus = 'filled' | 'not_found' | 'unsupported' | 'failed';
+export type FillStatus = 'filled' | 'not_found' | 'unsupported' | 'failed' | 'skipped_has_value';
 
 export interface FieldFillResult {
   id: string;
@@ -35,7 +36,21 @@ export type ScanAndFillResult =
   | { ok: true; scan: ScanResult; response: FillResponse; apply: ApplyResult }
   | { ok: false; error: string };
 
+/** The last fill, kept in session storage so reopening the popup shows it again. */
+export interface LastResult {
+  url: string;
+  at: number;
+  result: ScanAndFillResult;
+}
+
 export type RuntimeMessage =
-  | { type: 'AUTO_FORM_SCAN_AND_FILL'; categoryId?: string | null }
+  | { type: 'AUTO_FORM_SCAN_AND_FILL'; categoryId?: string | null; context?: string }
   | { type: 'AUTO_FORM_SCAN' }
-  | { type: 'AUTO_FORM_APPLY'; fills: FillSuggestion[] };
+  | {
+      type: 'AUTO_FORM_APPLY';
+      fills: FillSuggestion[];
+      needsYou?: NeedsYou[];
+      meta?: { company: string | null; role: string | null };
+    }
+  | { type: 'AUTO_FORM_LAST_RESULT' }
+  | { type: 'AUTO_FORM_SAVE_ANSWERS'; payload: AnswersRequest };

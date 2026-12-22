@@ -35,6 +35,19 @@ const initialValues: FormValues = {
   message: '',
 };
 
+type JobValues = {
+  aiUse: string;
+  confirm: boolean;
+  ctc: string;
+  usd: string;
+  notice: string;
+  why: string;
+};
+
+const initialJob: JobValues = { aiUse: '', confirm: false, ctc: '', usd: '', notice: '', why: '' };
+const noticeOptions = ['Immediate', '15 days', '30 days', '60 days', '90 days'];
+const WHY_LIMIT = 600;
+
 const trackedFields: (keyof FormValues)[] = [
   'fullName',
   'email',
@@ -94,6 +107,7 @@ function Field({
 
 export function DemoPage() {
   const [values, setValues] = useState<FormValues>(initialValues);
+  const [job, setJob] = useState<JobValues>(initialJob);
   const [submitted, setSubmitted] = useState(false);
   const [profileFields, setProfileFields] = useState<ProfileField[]>([]);
   const [profileLoading, setProfileLoading] = useState(true);
@@ -124,8 +138,10 @@ export function DemoPage() {
     };
   }, []);
 
-  const totalFields = trackedFields.length;
-  const filledCount = trackedFields.filter((key) => values[key].trim() !== '').length;
+  const jobFilled = [job.aiUse, job.ctc, job.usd, job.notice, job.why].filter((value) => value.trim() !== '').length +
+    (job.confirm ? 1 : 0);
+  const totalFields = trackedFields.length + 6;
+  const filledCount = trackedFields.filter((key) => values[key].trim() !== '').length + jobFilled;
   const progress = (filledCount / totalFields) * 100;
 
   function setField(key: keyof FormValues) {
@@ -141,8 +157,17 @@ export function DemoPage() {
     setSubmitted(true);
   }
 
+  function setJobField(key: Exclude<keyof JobValues, 'confirm'>) {
+    return (event: ChangeEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>) => {
+      const nextValue = event.target.value;
+      setJob((current) => ({ ...current, [key]: nextValue }));
+      setSubmitted(false);
+    };
+  }
+
   function handleReset() {
     setValues(initialValues);
+    setJob(initialJob);
     setSubmitted(false);
   }
 
@@ -158,7 +183,7 @@ export function DemoPage() {
     <div>
       <PageHeader
         title="Test form"
-        description="Open this page with the Auto Form extension loaded, then click the toolbar icon and choose Scan & fill this page. Values come from your saved profile."
+        description="Open this page with the Auto Form extension loaded, then click the toolbar icon and choose Scan & fill this page. Values come from your brain: profile, categories, facts and documents."
         actions={
           <Button asChild variant="outline">
             <Link to="/profile">Edit profile</Link>
@@ -173,7 +198,7 @@ export function DemoPage() {
               <div>
                 <Badge variant="outline">Demo application</Badge>
                 <p className="mt-2 text-xs text-muted-foreground">
-                  Fields below are scanned by the extension and filled from your profile.
+                  Fields below are scanned by the extension and filled from your brain.
                 </p>
               </div>
 
@@ -287,6 +312,104 @@ export function DemoPage() {
                 </Field>
               </div>
             </div>
+
+            <section aria-labelledby="job-heading" className="mt-6 border-t border-border pt-5">
+              <h2 id="job-heading" className="text-[13px] font-semibold text-foreground">
+                Job application
+              </h2>
+              <p className="mt-1 text-xs text-muted-foreground">
+                Questions the AI fills from your brain. Paste a job description into the
+                extension&apos;s More context box first.
+              </p>
+
+              <div className="mt-4 grid gap-4 sm:grid-cols-2">
+                <Field id="ctc" label="Expected CTC (LPA)" filled={job.ctc.trim() !== ''}>
+                  <Input
+                    id="ctc"
+                    name="expected_ctc_lpa"
+                    inputMode="decimal"
+                    placeholder="e.g. 18"
+                    value={job.ctc}
+                    onChange={setJobField('ctc')}
+                  />
+                </Field>
+
+                <Field id="usd" label="Expected salary (USD per year)" filled={job.usd.trim() !== ''}>
+                  <Input
+                    id="usd"
+                    name="expected_salary_usd"
+                    inputMode="decimal"
+                    placeholder="e.g. 60000"
+                    value={job.usd}
+                    onChange={setJobField('usd')}
+                  />
+                </Field>
+
+                <Field id="notice" label="Notice period" filled={job.notice !== ''}>
+                  <Select id="notice" name="notice_period" value={job.notice} onChange={setJobField('notice')}>
+                    <option value="">Select notice period</option>
+                    {noticeOptions.map((option) => (
+                      <option key={option} value={option}>
+                        {option}
+                      </option>
+                    ))}
+                  </Select>
+                </Field>
+
+                <fieldset className="space-y-1.5">
+                  <legend className="text-xs font-medium text-foreground">
+                    Are you using AI tools to fill this application?
+                  </legend>
+                  <div className="flex gap-4 pt-1">
+                    {['Yes', 'No'].map((option) => (
+                      <label key={option} className="flex cursor-pointer items-center gap-2 text-sm sm:text-[13px]">
+                        <input
+                          type="radio"
+                          name="ai_use"
+                          value={option}
+                          checked={job.aiUse === option}
+                          onChange={setJobField('aiUse')}
+                          className="size-4 accent-[var(--color-accent)]"
+                        />
+                        {option}
+                      </label>
+                    ))}
+                  </div>
+                </fieldset>
+
+                <div className="sm:col-span-2">
+                  <Field id="why" label="Why do you want to join us?" filled={job.why.trim() !== ''}>
+                    <Textarea
+                      id="why"
+                      name="why_join"
+                      rows={5}
+                      maxLength={WHY_LIMIT}
+                      aria-describedby="why-help"
+                      value={job.why}
+                      onChange={setJobField('why')}
+                    />
+                    <p id="why-help" className="flex justify-between text-xs text-muted-foreground">
+                      <span>A few sentences about this role. Up to {WHY_LIMIT} characters.</span>
+                      <span aria-live="polite">{job.why.length}/{WHY_LIMIT}</span>
+                    </p>
+                  </Field>
+                </div>
+
+                <label className="flex cursor-pointer items-start gap-2 text-sm sm:col-span-2 sm:text-[13px]">
+                  <input
+                    type="checkbox"
+                    name="confirm_accurate"
+                    checked={job.confirm}
+                    onChange={(event) => {
+                      const checked = event.target.checked;
+                      setJob((current) => ({ ...current, confirm: checked }));
+                    }}
+                    className="mt-0.5 size-4 accent-[var(--color-accent)]"
+                  />
+                  I confirm the information above is accurate
+                </label>
+              </div>
+            </section>
 
             <div className="mt-5 flex flex-wrap items-center gap-2">
               <Button type="submit">Submit application</Button>

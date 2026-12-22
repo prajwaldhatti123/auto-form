@@ -151,6 +151,47 @@ input::-ms-reveal {
   display: none;
 }
 
+textarea {
+  width: 100%;
+  min-width: 0;
+  padding: 8px 10px;
+  border: 1px solid #cfd8e8;
+  border-radius: 8px;
+  background: #fbfcff;
+  color: inherit;
+  font: inherit;
+  font-size: 13px;
+  line-height: 1.45;
+  resize: vertical;
+}
+
+textarea:focus {
+  border-color: #2457e6;
+  outline: 2px solid #9db6ff;
+}
+
+textarea:disabled {
+  opacity: 0.7;
+}
+
+.label-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.link-button {
+  padding: 2px 4px;
+  background: none;
+  color: #2457e6;
+  font-size: 12px;
+}
+
+.link-button:hover:not(:disabled) {
+  text-decoration: underline;
+}
+
 select {
   width: 100%;
   padding: 8px 10px;
@@ -275,6 +316,7 @@ button:disabled {
 
 .field-list li {
   display: grid;
+  min-width: 0;
   gap: 2px;
   padding: 8px 10px;
   border-radius: 8px;
@@ -289,6 +331,7 @@ button:disabled {
 }
 
 .field-label {
+  min-width: 0;
   overflow: hidden;
   color: #28344b;
   font-size: 12px;
@@ -332,4 +375,103 @@ button:disabled {
 .empty {
   color: #5c6880;
   font-size: 13px;
+}
+
+.pill.ai {
+  background: #e3ebff;
+  color: #1b46c2;
+}
+
+.pill.written {
+  background: #efe7ff;
+  color: #5b21b6;
+}
+
+.pill.review {
+  background: #fff1d6;
+  color: #92400e;
+}
+
+.pill.needs {
+  background: #fde8e8;
+  color: #a12626;
+}
+
+.field-reason {
+  color: #a12626;
+  font-size: 12px;
+}
+
+.ai-status {
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: #f2f5fb;
+  color: #3c485f;
+  font-size: 12px;
+  line-height: 1.45;
+}
+
+.ai-status.ok {
+  background: #e9f7f0;
+  color: #146c49;
+}
+
+.ai-status.partial,
+.ai-status.unavailable {
+  background: #fff6e5;
+  color: #8a4b0b;
+}
+
+.ai-for {
+  color: inherit;
+  opacity: 0.85;
+}
+
+.legend {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 10px;
+}
+
+.legend-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  white-space: nowrap;
+}
+
+.swatch {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  border-radius: 3px;
+}
+
+.swatch.ai {
+  border: 2px solid #2457e6;
+}
+
+.swatch.written {
+  border: 2px solid #7c3aed;
+}
+
+.swatch.review {
+  border: 2px solid #d97706;
+}
+
+.swatch.needs {
+  border: 2px dashed #d64545;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .status-dot.working {
+    animation: pulse 1.2s ease-in-out infinite;
+  }
+}
+
+@keyframes pulse {
+  50% {
+    opacity: 0.4;
+  }
 }

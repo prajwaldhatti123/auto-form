@@ -5,6 +5,7 @@ import { apiFetch, errorDetail, getConnection, type Connection } from '../../lib
 import {
   CATEGORY_STORAGE_KEY,
   DEFAULT_SERVER_URL,
+  FILL_CONTEXT_STORAGE_KEY,
   SERVER_URL_STORAGE_KEY,
   TOKEN_STORAGE_KEY,
   WORKSPACE_STORAGE_KEY,
@@ -12,11 +13,54 @@ import {
 import type {
   Account,
   CategorySummary,
+  FieldFillResult,
+  FillSuggestion,
+  LastResult,
   ScanAndFillResult,
   TokenResponse,
 } from '../../lib/contracts';
 
 type Status = 'idle' | 'working' | 'done' | 'error';
+
+const CONTEXT_LIMIT = 20_000;
+
+const AI_STATUS_TEXT: Record<string, string> = {
+  ok: 'AI filled what plain matching could not.',
+  partial: 'AI filled some fields; some answers could not be written in time.',
+  unavailable: 'AI was not available, so only plain matches were filled.',
+  off: 'AI is off. Add a Sarvam key in the app to fill harder questions.',
+};
+
+/** What the popup shows for one field: a short tag and its style. */
+function fieldTag(
+  fill: FillSuggestion | undefined,
+  applied: FieldFillResult | undefined,
+  needsYou: string | undefined,
+  hadValue: boolean,
+): { text: string; tone: string } {
+  if (applied?.status === 'skipped_has_value' || (hadValue && !fill)) {
+    return { text: 'kept yours', tone: 'muted' };
+  }
+  if (needsYou) {
+    return { text: 'needs you', tone: 'needs' };
+  }
+  if (applied && applied.status !== 'filled') {
+    return { text: applied.status.replace('_', ' '), tone: 'failed' };
+  }
+  if (!fill) {
+    return { text: 'unmatched', tone: 'muted' };
+  }
+  if (fill.needsReview) {
+    return { text: 'check this', tone: 'review' };
+  }
+  if (fill.kind === 'written') {
+    return { text: 'written', tone: 'written' };
+  }
+  if (fill.kind && fill.kind !== 'matched') {
+    return { text: 'ai', tone: 'ai' };
+  }
+  return { text: 'filled', tone: 'filled' };
+}
 
 function App() {
   const [connection, setConnection] = useState<Connection | null>(null);
@@ -34,18 +78,39 @@ function App() {
   const [status, setStatus] = useState<Status>('idle');
   const [result, setResult] = useState<ScanAndFillResult | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const [context, setContext] = useState('');
+  const [restoredAt, setRestoredAt] = useState<number | null>(null);
 
   const savedUrl = connection?.serverUrl ?? DEFAULT_SERVER_URL;
   const token = connection?.token ?? null;
   const workspaceId = connection?.workspaceId ?? null;
 
   useEffect(() => {
-    void browser.storage.local.get(CATEGORY_STORAGE_KEY).then((stored) => {
+    void browser.storage.local.get([CATEGORY_STORAGE_KEY, FILL_CONTEXT_STORAGE_KEY]).then((stored) => {
       const category: unknown = stored[CATEGORY_STORAGE_KEY];
       if (typeof category === 'string') {
         setCategoryId(category);
       }
+      const savedContext: unknown = stored[FILL_CONTEXT_STORAGE_KEY];
+      if (typeof savedContext === 'string') {
+        setContext(savedContext);
+      }
     });
+    // Reopening the popup on the same page shows the last fill again.
+    void Promise.all([
+      browser.runtime.sendMessage({ type: 'AUTO_FORM_LAST_RESULT' }) as Promise<LastResult | null>,
+      browser.tabs.query({ active: true, currentWindow: true }),
+    ])
+      .then(([last, [tab]]) => {
+        if (last && tab?.url && last.url === tab.url) {
+          setResult(last.result);
+          setStatus(last.result.ok ? 'done' : 'error');
+          setRestoredAt(last.at);
+        }
+      })
+      .catch(() => {
+        // Nothing to restore.
+      });
     void getConnection().then((stored) => {
       setServerUrl(stored.serverUrl);
       setConnection(stored);
@@ -202,15 +267,23 @@ function App() {
     await browser.storage.local.set({ [CATEGORY_STORAGE_KEY]: value });
   }
 
+  function changeContext(value: string) {
+    const next = value.slice(0, CONTEXT_LIMIT);
+    setContext(next);
+    void browser.storage.local.set({ [FILL_CONTEXT_STORAGE_KEY]: next });
+  }
+
   async function scanAndFill() {
     setStatus('working');
     setResult(null);
     setNotice(null);
+    setRestoredAt(null);
 
     try {
       const response = (await browser.runtime.sendMessage({
         type: 'AUTO_FORM_SCAN_AND_FILL',
         categoryId: categoryId || null,
+        context,
       })) as ScanAndFillResult | undefined;
 
       if (!response) {
@@ -230,10 +303,13 @@ function App() {
   const scan = result?.ok ? result.scan : null;
   const apply = result?.ok ? result.apply : null;
   const suggestedFills = result?.ok ? (result.response.fills ?? []) : [];
-  const fillsById = new Map<string, string>();
-  for (const fill of suggestedFills) {
-    fillsById.set(fill.id, fill.value);
-  }
+  const fillsById = new Map(suggestedFills.map((fill) => [fill.id, fill]));
+  const needsYou = result?.ok ? (result.response.needsYou ?? []) : [];
+  const needsById = new Map(needsYou.map((item) => [item.id, item.reason]));
+  const aiStatus = result?.ok ? (result.response.aiStatus ?? 'off') : null;
+  const aiMessage = result?.ok ? result.response.aiMessage : null;
+  const company = result?.ok ? result.response.company : null;
+  const role = result?.ok ? result.response.role : null;
 
   if (!connection || (token && !account && !loginError)) {
     return (
@@ -386,14 +462,49 @@ function App() {
         )}
       </section>
 
+      <section className="card">
+        <div className="label-row">
+          <label htmlFor="fill-context">More context</label>
+          {context && (
+            <button
+              type="button"
+              className="link-button"
+              onClick={() => changeContext('')}
+              disabled={status === 'working'}
+            >
+              Clear
+            </button>
+          )}
+        </div>
+        <textarea
+          id="fill-context"
+          rows={4}
+          value={context}
+          onChange={(event) => changeContext(event.target.value)}
+          placeholder="Paste the job description or anything about this application."
+          aria-describedby="fill-context-help"
+          disabled={status === 'working'}
+        />
+        <p id="fill-context-help" className="hint">
+          Used to write answers like "Why join us?". Kept until you clear it.
+          {context.length > CONTEXT_LIMIT * 0.9 && ` ${context.length}/${CONTEXT_LIMIT}`}
+        </p>
+      </section>
+
       <button
         type="button"
         className="primary"
         disabled={status === 'working'}
+        aria-busy={status === 'working'}
         onClick={() => void scanAndFill()}
       >
-        {status === 'working' ? 'Scanning and filling...' : 'Scan & fill this page'}
+        {status === 'working' ? 'Filling… this can take a minute' : 'Scan & fill this page'}
       </button>
+      {status === 'working' && (
+        <p className="hint" role="status">
+          The AI is reading the form. Keep this tab open; you can close the popup and reopen it to see the result.
+        </p>
+      )}
         </>
       )}
 
@@ -407,12 +518,27 @@ function App() {
               <strong>{scan.fields.length}</strong> fields
             </span>
             <span>
-              <strong>{suggestedFills.length}</strong> suggestions
-            </span>
-            <span>
               <strong>{apply.filled}</strong> filled
             </span>
+            <span>
+              <strong>{needsYou.length}</strong> need you
+            </span>
           </div>
+
+          {aiStatus && (
+            <p className={`ai-status ${aiStatus}`} role="status">
+              {aiMessage && aiStatus !== 'ok' ? `${AI_STATUS_TEXT[aiStatus]} ${aiMessage}` : AI_STATUS_TEXT[aiStatus]}
+              {(company || role) && (
+                <span className="ai-for">
+                  {' '}
+                  For {[role, company].filter(Boolean).join(' at ')}.
+                </span>
+              )}
+            </p>
+          )}
+          {restoredAt && (
+            <p className="hint">Last fill on this page, {new Date(restoredAt).toLocaleTimeString()}.</p>
+          )}
 
           {scan.fields.length === 0 ? (
             <p className="empty">No supported fields found on this page.</p>
@@ -421,17 +547,20 @@ function App() {
               {scan.fields.map((field) => {
                 const fillResult = apply.results.find((item) => item.id === field.id);
                 const suggested = fillsById.get(field.id);
+                const reason = needsById.get(field.id);
+                const tag = fieldTag(suggested, fillResult, reason, Boolean(field.currentValue));
                 const name = field.label ?? field.name ?? field.inputId ?? field.tag;
 
                 return (
                   <li key={field.id}>
                     <div className="field-head">
-                      <span className="field-label">{name}</span>
-                      <span className={`pill ${fillResult?.status ?? 'unmatched'}`}>
-                        {fillResult?.status ?? 'unmatched'}
+                      <span className="field-label" title={name}>
+                        {name}
                       </span>
+                      <span className={`pill ${tag.tone}`}>{tag.text}</span>
                     </div>
-                    {suggested && <span className="field-value">{suggested}</span>}
+                    {suggested && <span className="field-value" title={suggested.value}>{suggested.value}</span>}
+                    {reason && <span className="field-reason">{reason}</span>}
                   </li>
                 );
               })}
@@ -439,7 +568,25 @@ function App() {
           )}
 
           {apply.skipped > 0 && (
-            <p className="hint">{apply.skipped} suggestion(s) could not be applied.</p>
+            <p className="hint">{apply.skipped} suggestion(s) were not applied.</p>
+          )}
+          <div className="hint legend">
+            <span>On the page:</span>
+            <span className="legend-item">
+              <span className="swatch ai" aria-hidden="true" /> AI
+            </span>
+            <span className="legend-item">
+              <span className="swatch written" aria-hidden="true" /> written
+            </span>
+            <span className="legend-item">
+              <span className="swatch review" aria-hidden="true" /> check
+            </span>
+            <span className="legend-item">
+              <span className="swatch needs" aria-hidden="true" /> needs you
+            </span>
+          </div>
+          {suggestedFills.some((fill) => fill.kind === 'written') && (
+            <p className="hint">Read the written answers before you submit.</p>
           )}
         </section>
       )}
