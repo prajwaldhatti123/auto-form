@@ -282,7 +282,7 @@ export function CategoryDetailPage() {
                           <Badge variant="outline">{FIELD_TYPE_LABELS[field.type]}</Badge>
                           {field.source_id && field.source_name && (
                             <Link
-                              to={`/data-sources?source=${encodeURIComponent(field.source_id)}`}
+                              to={`/brain?tab=documents&source=${encodeURIComponent(field.source_id)}`}
                               title={`Linked document: ${field.source_name}`}
                               className="inline-flex max-w-full items-center gap-1 rounded-md border border-border bg-background px-1.5 py-0.5 text-[11px] leading-4 text-muted-foreground transition-colors hover:text-foreground"
                             >

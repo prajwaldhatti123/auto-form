@@ -3,14 +3,15 @@ import { useEffect, useState } from 'react';
 import {
   Activity,
   ArrowLeftRight,
+  Brain,
   ChevronRight,
   ClipboardCheck,
-  Database,
   ExternalLink,
   FolderKanban,
   LayoutDashboard,
   LogOut,
   Menu,
+  Settings,
   UserRound,
   Users,
   X,
@@ -38,9 +39,10 @@ const navSections: { label: string; items: NavItem[] }[] = [
     label: 'Workspace',
     items: [
       { to: '/', label: 'Overview', icon: LayoutDashboard, end: true },
-      { to: '/data-sources', label: 'Data sources', icon: Database },
+      { to: '/brain', label: 'Brain', icon: Brain },
       { to: '/activity', label: 'Activity', icon: Activity },
       { to: '/workspace', label: 'Members', icon: Users },
+      { to: '/settings', label: 'Settings', icon: Settings },
     ],
   },
   {
@@ -55,7 +57,8 @@ const navSections: { label: string; items: NavItem[] }[] = [
 
 const pageLabels: Record<string, string> = {
   '/': 'Overview',
-  '/data-sources': 'Data sources',
+  '/brain': 'Brain',
+  '/settings': 'Settings',
   '/profile': 'Profile',
   '/categories': 'Categories',
   '/activity': 'Activity',

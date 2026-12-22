@@ -61,7 +61,14 @@ export type CategoryFieldInput = {
 
 export type CategoryFieldUpdateInput = Partial<CategoryFieldInput>;
 
+export type DocumentJob = {
+  step: 'read' | 'facts' | 'done';
+  status: 'queued' | 'running' | 'ready' | 'failed' | 'waiting_for_key';
+  error: string | null;
+};
+
 export type DataSource = {
+  job?: DocumentJob | null;
   id: string;
   name: string;
   original_filename: string;
@@ -149,6 +156,58 @@ export type OverviewResponse = {
   stats: OverviewStats;
   recent_sources: DataSource[];
   recent_activity: ActivityEvent[];
+};
+
+export type BrainFact = {
+  id: string;
+  label: string;
+  value: string;
+  unit: string;
+  period: 'year' | 'month' | 'none' | string;
+  kind: 'fact' | 'story';
+  sourceId: string | null;
+  sourceName: string | null;
+  page: number | null;
+  confidence: number;
+  status: 'suggested' | 'confirmed' | 'rejected';
+  sensitive: boolean;
+  edited: boolean;
+  sourceDeleted: boolean;
+};
+
+export type FactInput = {
+  label: string;
+  value: string;
+  unit?: string;
+  period?: 'year' | 'month' | 'none';
+  kind?: 'fact' | 'story';
+  sensitive?: boolean | null;
+};
+
+export type FactUpdate = Partial<FactInput> & { status?: BrainFact['status'] };
+
+export type StandingAnswer = { id: string; question: string; answer: string; updatedAt: string };
+
+export type PastAnswer = {
+  id: string;
+  company: string | null;
+  role: string | null;
+  question: string;
+  answer: string;
+  editedByUser: boolean;
+  url: string;
+  createdAt: string;
+};
+
+export type AIStatus = {
+  keySet: boolean;
+  model: string;
+  usageThisMonth: {
+    requests: number;
+    promptTokens: number;
+    completionTokens: number;
+    estimatedInr: number;
+  };
 };
 
 export class ApiError extends Error {
@@ -305,6 +364,44 @@ export const api = {
   },
   deleteDataSource: (id: string) =>
     request<void>(`/api/v1/data-sources/${encodeURIComponent(id)}`, { method: 'DELETE' }),
+  readAgain: (id: string) =>
+    request<DataSourceDetail>(`/api/v1/data-sources/${encodeURIComponent(id)}/read-again`, {
+      method: 'POST',
+    }),
+  facts: () => request<{ items: BrainFact[] }>('/api/v1/brain/facts'),
+  createFact: (input: FactInput) => send<BrainFact>('POST', '/api/v1/brain/facts', input),
+  updateFact: (id: string, input: FactUpdate) =>
+    send<BrainFact>('PATCH', `/api/v1/brain/facts/${encodeURIComponent(id)}`, input),
+  deleteFact: (id: string) =>
+    request<void>(`/api/v1/brain/facts/${encodeURIComponent(id)}`, { method: 'DELETE' }),
+  factsJson: () => request<{ text: string }>('/api/v1/brain/facts/json'),
+  saveFactsJson: (text: string, dryRun: boolean) =>
+    send<JsonEditResult>('PUT', '/api/v1/brain/facts/json', { text, dry_run: dryRun }),
+  standingAnswers: () => request<{ items: StandingAnswer[] }>('/api/v1/brain/standing-answers'),
+  createStandingAnswer: (question: string, answer: string) =>
+    send<StandingAnswer>('POST', '/api/v1/brain/standing-answers', { question, answer }),
+  updateStandingAnswer: (id: string, question: string, answer: string) =>
+    send<StandingAnswer>('PUT', `/api/v1/brain/standing-answers/${encodeURIComponent(id)}`, {
+      question,
+      answer,
+    }),
+  deleteStandingAnswer: (id: string) =>
+    request<void>(`/api/v1/brain/standing-answers/${encodeURIComponent(id)}`, { method: 'DELETE' }),
+  standingAnswersJson: () => request<{ text: string }>('/api/v1/brain/standing-answers/json'),
+  saveStandingAnswersJson: (text: string, dryRun: boolean) =>
+    send<JsonEditResult>('PUT', '/api/v1/brain/standing-answers/json', { text, dry_run: dryRun }),
+  pastAnswers: () => request<{ items: PastAnswer[] }>('/api/v1/brain/past-answers'),
+  updatePastAnswer: (id: string, answer: string) =>
+    send<PastAnswer>('PUT', `/api/v1/brain/past-answers/${encodeURIComponent(id)}`, { answer }),
+  deletePastAnswer: (id: string) =>
+    request<void>(`/api/v1/brain/past-answers/${encodeURIComponent(id)}`, { method: 'DELETE' }),
+  pastAnswersJson: () => request<{ text: string }>('/api/v1/brain/past-answers/json'),
+  savePastAnswersJson: (text: string, dryRun: boolean) =>
+    send<JsonEditResult>('PUT', '/api/v1/brain/past-answers/json', { text, dry_run: dryRun }),
+  writingNotes: () => request<{ notes: string }>('/api/v1/brain/writing-notes'),
+  saveWritingNotes: (notes: string) =>
+    send<{ notes: string }>('PUT', '/api/v1/brain/writing-notes', { notes }),
+  aiStatus: () => request<AIStatus>('/api/v1/ai/status'),
   activity: (limit = 100) =>
     request<{ items: ActivityEvent[]; total: number }>(`/api/v1/activity?limit=${limit}`),
   // A plain link cannot send headers, so the workspace goes in the address.

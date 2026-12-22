@@ -13,7 +13,7 @@ import { FIELD_TYPE_LABELS } from '@/lib/profile';
 type JsonDialogProps = {
   open: boolean;
   title: string;
-  kind: 'profile' | 'category';
+  kind: 'profile' | 'category' | 'facts' | 'standing' | 'past';
   /** Fetches the starting text. */
   load: () => Promise<{ text: string }>;
   /** Checks the text; saves it too unless dryRun is true. */
@@ -177,10 +177,21 @@ export function JsonDialog({
                 Types: <code className="font-mono">{Object.keys(FIELD_TYPE_LABELS).join(', ')}</code>
               </p>
             </>
-          ) : (
+          ) : kind === 'profile' ? (
             <p className="mt-2">
               Change only the values. Profile field names are fixed, and a field you leave out keeps
               its current value.
+            </p>
+          ) : (
+            <p className="mt-2">
+              {kind === 'facts' &&
+                'Each fact needs a label and a value. kind is fact or story; status is suggested, confirmed or rejected. A fact you delete from the JSON is deleted.'}
+              {kind === 'standing' &&
+                'Each item needs a question and an answer. An item you delete from the JSON is deleted.'}
+              {kind === 'past' &&
+                'You can change the answers or delete items. An item you delete from the JSON is deleted.'}{' '}
+              Keep each <code className="font-mono">id</code> as it is, so the app knows which item you
+              changed.
             </p>
           )}
           <p className="mt-1">

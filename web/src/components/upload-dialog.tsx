@@ -10,7 +10,7 @@ import { api, type DataSourceDetail } from '@/lib/api';
 import { formatBytes } from '@/lib/format';
 import { cn } from '@/lib/utils';
 
-const ACCEPTED = ['.txt', '.md', '.csv', '.json', '.pdf', '.docx'];
+const ACCEPTED = ['.txt', '.md', '.csv', '.json', '.pdf', '.docx', '.jpg', '.jpeg', '.png'];
 const MAX_BYTES = 10 * 1024 * 1024;
 
 type UploadDialogProps = {
@@ -46,7 +46,7 @@ export function UploadDialog({ open, onClose, onUploaded }: UploadDialogProps) {
     const extension = dot >= 0 ? candidate.name.slice(dot).toLowerCase() : '';
 
     if (!ACCEPTED.includes(extension)) {
-      setError('Unsupported file type. Use TXT, MD, CSV, JSON, PDF, or DOCX.');
+      setError('Unsupported file type. Use TXT, MD, CSV, JSON, PDF, DOCX, JPG or PNG.');
       return;
     }
     if (candidate.size > MAX_BYTES) {
@@ -95,7 +95,7 @@ export function UploadDialog({ open, onClose, onUploaded }: UploadDialogProps) {
     <Modal
       open={open}
       onClose={onClose}
-      title="Upload data source"
+      title="Upload document"
       description="Store a file in your workspace. Text is extracted so you can preview it later."
       disableClose={busy}
       footer={
@@ -109,7 +109,7 @@ export function UploadDialog({ open, onClose, onUploaded }: UploadDialogProps) {
             ) : (
               <Upload aria-hidden="true" />
             )}
-            {busy ? 'Uploading…' : 'Upload source'}
+            {busy ? 'Uploading…' : 'Upload document'}
           </Button>
         </>
       }
@@ -151,7 +151,7 @@ export function UploadDialog({ open, onClose, onUploaded }: UploadDialogProps) {
             Click to choose a file, or drag it here
           </span>
           <span className="mt-1 text-xs text-muted-foreground">
-            TXT, MD, CSV, JSON, PDF, DOCX · up to 10 MB
+            TXT, MD, CSV, JSON, PDF, DOCX, JPG, PNG · up to 10 MB
           </span>
         </button>
 

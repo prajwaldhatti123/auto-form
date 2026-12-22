@@ -3,7 +3,9 @@ import { useEffect, useMemo, useState } from 'react';
 import {
   Download,
   Eye,
+  LoaderCircle,
   RefreshCw,
+  RotateCw,
   Search,
   Trash2,
   Upload,
@@ -12,7 +14,6 @@ import { useSearchParams } from 'react-router-dom';
 
 import { ConfirmDialog } from '@/components/confirm-dialog';
 import { sourceKindMeta } from '@/components/data-icons';
-import { PageHeader } from '@/components/page-header';
 import { SourceDetailDialog } from '@/components/source-detail-dialog';
 import { UploadDialog } from '@/components/upload-dialog';
 import { Badge } from '@/components/ui/badge';
@@ -35,7 +36,40 @@ const kindFilters: { value: KindFilter; label: string }[] = [
   { value: 'note', label: 'Note' },
 ];
 
-export function DataSourcesPage() {
+const POLL_MS = 3000;
+
+function isWorking(source: DataSource): boolean {
+  return source.job?.status === 'queued' || source.job?.status === 'running';
+}
+
+function JobBadge({ source }: { source: DataSource }) {
+  const job = source.job;
+  if (!job || job.status === 'ready') {
+    return <Badge variant="success">Ready</Badge>;
+  }
+  if (job.status === 'queued' || job.status === 'running') {
+    return (
+      <Badge variant="warning">
+        <LoaderCircle className="animate-spin" aria-hidden="true" />
+        {job.step === 'facts' ? 'Finding facts' : 'Reading'}
+      </Badge>
+    );
+  }
+  if (job.status === 'waiting_for_key') {
+    return (
+      <Badge variant="outline" title="The text was read. Finding facts needs a Sarvam key on the server.">
+        Needs AI key
+      </Badge>
+    );
+  }
+  return (
+    <Badge variant="destructive" className="max-w-56" title={job.error ?? undefined}>
+      <span className="truncate">Failed: {job.error ?? 'could not read'}</span>
+    </Badge>
+  );
+}
+
+export function DocumentsTab() {
   const [searchParams, setSearchParams] = useSearchParams();
   const [sources, setSources] = useState<DataSource[]>([]);
   const [loading, setLoading] = useState(true);
@@ -48,6 +82,7 @@ export function DataSourcesPage() {
   const [detailId, setDetailId] = useState<string | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<DataSource | null>(null);
   const [deleting, setDeleting] = useState(false);
+  const [rereading, setRereading] = useState<string | null>(null);
 
   useEffect(() => {
     const uploadRequested = searchParams.get('upload') === '1';
@@ -84,7 +119,7 @@ export function DataSourcesPage() {
       })
       .catch((err: unknown) => {
         if (!ignore) {
-          setError(err instanceof Error ? err.message : 'Could not load data sources.');
+          setError(err instanceof Error ? err.message : 'Could not load documents.');
         }
       })
       .finally(() => {
@@ -97,6 +132,36 @@ export function DataSourcesPage() {
       ignore = true;
     };
   }, [reloadKey]);
+
+  // While any document is being read, check again every few seconds.
+  const working = sources.some(isWorking);
+  useEffect(() => {
+    if (!working) {
+      return;
+    }
+    const timer = window.setInterval(() => {
+      api
+        .dataSources()
+        .then((response) => setSources(response.items))
+        .catch(() => {
+          // The next tick tries again.
+        });
+    }, POLL_MS);
+    return () => window.clearInterval(timer);
+  }, [working]);
+
+  async function readAgain(source: DataSource) {
+    setRereading(source.id);
+    setMutationError(null);
+    try {
+      const updated = await api.readAgain(source.id);
+      setSources((current) => current.map((item) => (item.id === updated.id ? { ...item, job: updated.job } : item)));
+    } catch (err) {
+      setMutationError(err instanceof Error ? err.message : 'Could not read the document again.');
+    } finally {
+      setRereading(null);
+    }
+  }
 
   const filtered = useMemo(() => {
     const query = search.trim().toLowerCase();
@@ -135,7 +200,7 @@ export function DataSourcesPage() {
       setReloadKey((key) => key + 1);
     } catch (err) {
       setDeleteTarget(null);
-      setMutationError(err instanceof Error ? err.message : 'Could not delete the data source.');
+      setMutationError(err instanceof Error ? err.message : 'Could not delete the document.');
     } finally {
       setDeleting(false);
     }
@@ -148,69 +213,59 @@ export function DataSourcesPage() {
 
   return (
     <div>
-      <PageHeader
-        title="Data sources"
-        description="Upload and manage the documents, notes, and datasets Auto Form can use as context about you."
-        actions={
-          <>
-            <Button
-              type="button"
-              variant="outline"
-              size="icon"
-              onClick={() => setReloadKey((key) => key + 1)}
-              aria-label="Refresh data sources"
-              title="Refresh"
-              className="hidden sm:inline-flex"
-            >
-              <RefreshCw className={cn(loading && 'animate-spin')} aria-hidden="true" />
-            </Button>
-            <Button type="button" onClick={() => setUploadOpen(true)}>
-              <Upload aria-hidden="true" />
-              <span className="hidden sm:inline">Upload data source</span>
-              <span className="sm:hidden">Upload</span>
-            </Button>
-          </>
-        }
-        filters={
-          <>
-            <div className="flex flex-1 flex-wrap items-center gap-2">
-              <div className="relative w-full sm:w-64">
-                <Search
-                  className="pointer-events-none absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground"
-                  aria-hidden="true"
-                />
-                <Input
-                  value={search}
-                  onChange={(event) => setSearch(event.target.value)}
-                  placeholder="Search sources…"
-                  aria-label="Search data sources"
-                  className="pl-8"
-                />
-              </div>
-              <Select
-                value={kindFilter}
-                onChange={(event) => setKindFilter(event.target.value as KindFilter)}
-                aria-label="Filter by type"
-                className="w-36"
-              >
-                {kindFilters.map((option) => (
-                  <option key={option.value} value={option.value}>
-                    {option.label}
-                  </option>
-                ))}
-              </Select>
-            </div>
-            <p className="shrink-0 text-xs text-muted-foreground">
-              {filtered.length} of {sources.length} source{sources.length === 1 ? '' : 's'}
-            </p>
-          </>
-        }
-      />
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <div className="flex flex-1 flex-wrap items-center gap-2">
+          <div className="relative w-full sm:w-64">
+            <Search
+              className="pointer-events-none absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground"
+              aria-hidden="true"
+            />
+            <Input
+              value={search}
+              onChange={(event) => setSearch(event.target.value)}
+              placeholder="Search documents…"
+              aria-label="Search documents"
+              className="pl-8"
+            />
+          </div>
+          <Select
+            value={kindFilter}
+            onChange={(event) => setKindFilter(event.target.value as KindFilter)}
+            aria-label="Filter by type"
+            className="w-36"
+          >
+            {kindFilters.map((option) => (
+              <option key={option.value} value={option.value}>
+                {option.label}
+              </option>
+            ))}
+          </Select>
+          <p className="text-xs text-muted-foreground">
+            {filtered.length} of {sources.length} document{sources.length === 1 ? '' : 's'}
+          </p>
+        </div>
+        <div className="flex items-center gap-2">
+          <Button
+            type="button"
+            variant="outline"
+            size="icon"
+            onClick={() => setReloadKey((key) => key + 1)}
+            aria-label="Refresh documents"
+            title="Refresh"
+          >
+            <RefreshCw className={cn(loading && 'animate-spin')} aria-hidden="true" />
+          </Button>
+          <Button type="button" onClick={() => setUploadOpen(true)}>
+            <Upload aria-hidden="true" />
+            Upload document
+          </Button>
+        </div>
+      </div>
 
       {mutationError && (
         <div
           role="alert"
-          className="mb-4 flex items-center justify-between gap-3 rounded-lg border border-destructive/25 bg-destructive/5 px-3 py-2.5 text-xs text-destructive"
+          className="mt-4 flex items-center justify-between gap-3 rounded-lg border border-destructive/25 bg-destructive/5 px-3 py-2.5 text-xs text-destructive"
         >
           <span>{mutationError}</span>
           <Button type="button" size="sm" variant="outline" onClick={() => setMutationError(null)}>
@@ -221,7 +276,7 @@ export function DataSourcesPage() {
 
       {error && !loading && (
         <Card className="mt-4 flex flex-col items-start justify-between gap-3 px-4 py-4 sm:flex-row sm:items-center">
-          <p className="text-[13px] text-foreground">Couldn&apos;t load data sources. {error}</p>
+          <p className="text-[13px] text-foreground">Couldn&apos;t load documents. {error}</p>
           <Button
             type="button"
             variant="outline"
@@ -253,21 +308,21 @@ export function DataSourcesPage() {
           <span className="flex size-10 items-center justify-center rounded-lg border border-border bg-background text-muted-foreground">
             <Upload className="size-4" aria-hidden="true" />
           </span>
-          <h2 className="mt-4 text-sm font-semibold text-foreground">No data sources yet</h2>
+          <h2 className="mt-4 text-sm font-semibold text-foreground">No documents yet</h2>
           <p className="mt-1 max-w-sm text-[13px] leading-relaxed text-muted-foreground">
-            Upload a resume, document, note, or dataset. Files are stored locally and their text
-            is extracted for preview.
+            Upload a resume, payslip, offer letter, portfolio or notes. Auto Form reads them and
+            pulls out facts you can check, so forms can be filled from them.
           </p>
           <Button type="button" className="mt-5" onClick={() => setUploadOpen(true)}>
             <Upload aria-hidden="true" />
-            Upload data source
+            Upload document
           </Button>
         </Card>
       )}
 
       {!error && !loading && sources.length > 0 && filtered.length === 0 && (
         <Card className="mt-4 flex flex-col items-center justify-center px-6 py-10 text-center">
-          <h2 className="text-sm font-medium text-foreground">No sources match your filters</h2>
+          <h2 className="text-sm font-medium text-foreground">No documents match your filters</h2>
           <p className="mt-1 text-xs text-muted-foreground">
             Try a different search term or type.
           </p>
@@ -308,10 +363,21 @@ export function DataSourcesPage() {
                   </div>
                 </div>
 
-                <div className="flex items-center gap-1 pl-12 sm:pl-0">
-                  <Badge variant={source.status === 'ready' ? 'success' : 'warning'} className="mr-1.5">
-                    {source.status === 'ready' ? 'Ready' : source.status}
-                  </Badge>
+                <div className="flex flex-wrap items-center gap-1 pl-12 sm:pl-0">
+                  <span className="mr-1.5 flex min-w-0 items-center">
+                    <JobBadge source={source} />
+                  </span>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon-sm"
+                    onClick={() => void readAgain(source)}
+                    disabled={rereading === source.id || isWorking(source)}
+                    aria-label={`${source.job?.status === 'failed' ? 'Retry' : 'Read again'}: ${source.name}`}
+                    title={source.job?.status === 'failed' ? 'Retry' : 'Read again'}
+                  >
+                    <RotateCw className={cn(rereading === source.id && 'animate-spin')} aria-hidden="true" />
+                  </Button>
                   <Button
                     type="button"
                     variant="ghost"
@@ -365,10 +431,10 @@ export function DataSourcesPage() {
           }
         }}
         onConfirm={handleDelete}
-        title="Delete data source"
+        title="Delete document"
         description={
           deleteTarget
-            ? `"${deleteTarget.name}" and its stored file will be removed from your workspace. This cannot be undone.`
+            ? `"${deleteTarget.name}", its stored file and the facts read from it will be removed. Facts you edited are kept. This cannot be undone.`
             : ''
         }
         busy={deleting}

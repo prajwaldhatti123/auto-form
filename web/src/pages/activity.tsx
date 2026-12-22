@@ -20,7 +20,7 @@ type Filter = 'all' | ActivityCategory;
 
 const filters: { value: Filter; label: string }[] = [
   { value: 'all', label: 'All' },
-  { value: 'sources', label: 'Data sources' },
+  { value: 'sources', label: 'Documents' },
   { value: 'categories', label: 'Categories' },
   { value: 'profile', label: 'Profile' },
   { value: 'fills', label: 'Form fills' },

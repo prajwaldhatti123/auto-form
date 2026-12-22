@@ -44,3 +44,17 @@ def test_demo_writes_answers_for_long_text_and_leaves_declarations() -> None:
     written = demo.chat_json([{"role": "user", "content": 'Questions to answer:\n[{"id": "why", "question": "Why?"}]'}],
                              {}, name="fill_writing", max_tokens=1)
     assert written["answers"][0]["id"] == "why" and "—" not in written["answers"][0]["text"]
+
+
+def test_demo_finds_label_value_lines_as_facts() -> None:
+    reply = DemoSarvam().chat_json(
+        [{"role": "user", "content": "--- page 1 ---\nNotice period: 30 days\nsome prose here\nCurrent CTC: 18 LPA"}],
+        {}, name="facts", max_tokens=1)
+
+    assert [(f["label"], f["value"], f["page"]) for f in reply["facts"]] == [
+        ("Notice period", "30 days", 1), ("Current CTC", "18 LPA", 1)]
+
+
+def test_demo_cannot_read_scans() -> None:
+    with pytest.raises(sarvam.AIUnavailable):
+        DemoSarvam().parse_document(b"x", "scan.png", timeout=1)

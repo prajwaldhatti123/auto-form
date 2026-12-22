@@ -217,9 +217,9 @@ export function CategoryFieldDialog({
 
           {!sourcesLoading && !sourcesError && sources.length === 0 && (
             <p className="text-xs leading-relaxed text-muted-foreground">
-              No data sources uploaded yet.{' '}
+              No documents uploaded yet.{' '}
               <Link
-                to="/data-sources"
+                to="/brain?tab=documents&upload=1"
                 onClick={onClose}
                 className="text-foreground underline-offset-4 hover:underline"
               >

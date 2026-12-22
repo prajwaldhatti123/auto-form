@@ -67,7 +67,7 @@ export function OverviewPage() {
   const stats: StatCard[] = data
     ? [
         {
-          label: 'Data sources',
+          label: 'Documents',
           value: String(data.stats.data_sources),
           note: 'Stored files',
           icon: Database,
@@ -121,9 +121,9 @@ export function OverviewPage() {
               <Link to="/demo">Test form</Link>
             </Button>
             <Button asChild>
-              <Link to="/data-sources?upload=1">
+              <Link to="/brain?tab=documents&upload=1">
                 <Upload aria-hidden="true" />
-                <span className="hidden sm:inline">Upload source</span>
+                <span className="hidden sm:inline">Upload document</span>
                 <span className="sm:hidden">Upload</span>
               </Link>
             </Button>
@@ -198,9 +198,9 @@ export function OverviewPage() {
           <div className="mt-4 grid gap-4 lg:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]">
             <Card className="overflow-hidden">
               <div className="flex items-center justify-between border-b border-border px-4 py-3 sm:px-5">
-                <h2 className="text-[13px] font-semibold text-foreground">Recent data sources</h2>
+                <h2 className="text-[13px] font-semibold text-foreground">Recent documents</h2>
                 <Link
-                  to="/data-sources"
+                  to="/brain?tab=documents"
                   className="inline-flex items-center gap-1 text-xs text-muted-foreground transition-colors hover:text-foreground"
                 >
                   View all
@@ -214,15 +214,15 @@ export function OverviewPage() {
                     <Database className="size-4" aria-hidden="true" />
                   </span>
                   <p className="mt-3 text-[13px] font-medium text-foreground">
-                    No data sources yet
+                    No documents yet
                   </p>
                   <p className="mt-1 max-w-xs text-xs leading-relaxed text-muted-foreground">
-                    Upload a resume, document, note, or dataset to store it in your workspace.
+                    Upload a resume, payslip or notes. Auto Form reads them into your brain.
                   </p>
                   <Button asChild size="sm" className="mt-4">
-                    <Link to="/data-sources?upload=1">
+                    <Link to="/brain?tab=documents&upload=1">
                       <Upload aria-hidden="true" />
-                      Upload source
+                      Upload document
                     </Link>
                   </Button>
                 </div>
@@ -233,7 +233,7 @@ export function OverviewPage() {
                     return (
                       <Link
                         key={source.id}
-                        to="/data-sources"
+                        to="/brain?tab=documents"
                         className="flex items-center gap-3 px-4 py-3 transition-colors hover:bg-foreground/[0.025] sm:px-5"
                       >
                         <span className="flex size-8 shrink-0 items-center justify-center rounded-lg border border-border bg-background text-muted-foreground">
