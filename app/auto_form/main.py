@@ -47,6 +47,7 @@ from .db import (
     list_activity,
     list_categories,
     list_data_sources,
+    set_data_source_kind,
     log_activity,
     replace_category,
     update_category,
@@ -79,6 +80,7 @@ from .models import (
     CategoryUpdateRequest,
     DataSourceDetail,
     DataSourceListResponse,
+    DataSourceUpdate,
     FillRequest,
     FillResponse,
     HealthResponse,
@@ -575,6 +577,14 @@ async def upload_data_source(scope: CurrentScope, file: UploadFile = File(...),
 @app.get("/api/v1/data-sources/{source_id}", response_model=DataSourceDetail)
 def read_data_source(scope: CurrentScope, source_id: str) -> dict:
     source = get_data_source(scope, source_id)
+    if source is None:
+        raise HTTPException(status_code=404, detail="Data source not found.")
+    return source
+
+
+@app.patch("/api/v1/data-sources/{source_id}", response_model=DataSourceDetail)
+def change_data_source(scope: CurrentScope, source_id: str, payload: DataSourceUpdate) -> dict:
+    source = set_data_source_kind(scope, source_id, payload.kind)
     if source is None:
         raise HTTPException(status_code=404, detail="Data source not found.")
     return source

@@ -475,3 +475,61 @@ button:disabled {
     opacity: 0.4;
   }
 }
+
+.card-title {
+  font-size: 12px;
+  font-weight: 600;
+  color: #3c485f;
+}
+
+.update {
+  border-color: #b9cbff;
+  background: #f3f6ff;
+  font-size: 13px;
+}
+
+.update-steps {
+  min-width: 0;
+  display: grid;
+  gap: 10px;
+  margin: 0;
+  padding-left: 18px;
+  color: #3c485f;
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.update-steps li {
+  min-width: 0;
+}
+
+.command {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 4px;
+}
+
+.command code {
+  flex: 1;
+  min-width: 0;
+  overflow-x: auto;
+  padding: 6px 8px;
+  border: 1px solid #dfe5f0;
+  border-radius: 6px;
+  background: #ffffff;
+  font-size: 11px;
+  white-space: nowrap;
+}
+
+.command button,
+.update .reload {
+  flex: none;
+  padding: 6px 10px;
+  font-size: 12px;
+}
+
+.update .reload {
+  display: block;
+  margin-top: 4px;
+}

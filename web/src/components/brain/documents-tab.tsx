@@ -22,19 +22,25 @@ import { Card } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Select } from '@/components/ui/select';
 import { Skeleton } from '@/components/ui/skeleton';
-import { api, type DataSource } from '@/lib/api';
+import { api, type DataSource, type DocumentKind } from '@/lib/api';
 import { formatBytes, relativeTime } from '@/lib/format';
 import { cn } from '@/lib/utils';
 
-type KindFilter = 'all' | 'resume' | 'document' | 'dataset' | 'note';
+type KindFilter = 'all' | DocumentKind;
 
-const kindFilters: { value: KindFilter; label: string }[] = [
-  { value: 'all', label: 'All types' },
+const kindOptions: { value: DocumentKind; label: string }[] = [
   { value: 'resume', label: 'Resume' },
+  { value: 'cover_letter', label: 'Cover letter' },
   { value: 'document', label: 'Document' },
   { value: 'dataset', label: 'Dataset' },
   { value: 'note', label: 'Note' },
 ];
+
+const kindFilters: { value: KindFilter; label: string }[] = [{ value: 'all', label: 'All types' }, ...kindOptions];
+
+function isDocumentKind(value: string): value is DocumentKind {
+  return kindOptions.some((option) => option.value === value);
+}
 
 const POLL_MS = 3000;
 
@@ -83,6 +89,7 @@ export function DocumentsTab() {
   const [deleteTarget, setDeleteTarget] = useState<DataSource | null>(null);
   const [deleting, setDeleting] = useState(false);
   const [rereading, setRereading] = useState<string | null>(null);
+  const [changingKind, setChangingKind] = useState<string | null>(null);
 
   useEffect(() => {
     const uploadRequested = searchParams.get('upload') === '1';
@@ -160,6 +167,21 @@ export function DocumentsTab() {
       setMutationError(err instanceof Error ? err.message : 'Could not read the document again.');
     } finally {
       setRereading(null);
+    }
+  }
+
+  async function changeKind(source: DataSource, kind: DocumentKind) {
+    const previous = source.kind;
+    setChangingKind(source.id);
+    setMutationError(null);
+    setSources((current) => current.map((item) => (item.id === source.id ? { ...item, kind } : item)));
+    try {
+      await api.setDataSourceKind(source.id, kind);
+    } catch (err) {
+      setSources((current) => current.map((item) => (item.id === source.id ? { ...item, kind: previous } : item)));
+      setMutationError(err instanceof Error ? err.message : 'Could not change the document type.');
+    } finally {
+      setChangingKind(null);
     }
   }
 
@@ -262,6 +284,13 @@ export function DocumentsTab() {
         </div>
       </div>
 
+      {sources.length > 0 && (
+        <p className="mt-3 text-xs text-muted-foreground">
+          Set a document&apos;s type to Resume or Cover letter and the extension can attach it to job
+          applications. You pick which one in the extension.
+        </p>
+      )}
+
       {mutationError && (
         <div
           role="alert"
@@ -354,8 +383,6 @@ export function DocumentsTab() {
                       {source.name}
                     </button>
                     <div className="mt-0.5 flex flex-wrap items-center gap-x-1.5 text-xs text-muted-foreground">
-                      <span>{meta.label}</span>
-                      <span aria-hidden="true">·</span>
                       <span>{formatBytes(source.size_bytes)}</span>
                       <span aria-hidden="true">·</span>
                       <span>{relativeTime(source.created_at)}</span>
@@ -364,6 +391,20 @@ export function DocumentsTab() {
                 </div>
 
                 <div className="flex flex-wrap items-center gap-1 pl-12 sm:pl-0">
+                  <Select
+                    value={isDocumentKind(source.kind) ? source.kind : 'document'}
+                    onChange={(event) => void changeKind(source, event.target.value as DocumentKind)}
+                    disabled={changingKind === source.id}
+                    aria-label={`Type of ${source.name}`}
+                    title="Type"
+                    className="mr-1 h-8 w-32 sm:text-xs"
+                  >
+                    {kindOptions.map((option) => (
+                      <option key={option.value} value={option.value}>
+                        {option.label}
+                      </option>
+                    ))}
+                  </Select>
                   <span className="mr-1.5 flex min-w-0 items-center">
                     <JobBadge source={source} />
                   </span>

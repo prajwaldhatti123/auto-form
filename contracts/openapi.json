@@ -3261,6 +3261,87 @@
           }
         }
       },
+      "patch": {
+        "summary": "Change Data Source",
+        "operationId": "change_data_source_api_v1_data_sources__source_id__patch",
+        "parameters": [
+          {
+            "name": "source_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Source Id"
+            }
+          },
+          {
+            "name": "workspace_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Alternative to X-Workspace-Id, for GET links only.",
+              "title": "Workspace Id"
+            },
+            "description": "Alternative to X-Workspace-Id, for GET links only."
+          },
+          {
+            "name": "x-workspace-id",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Workspace-Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DataSourceUpdate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DataSourceDetail"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
       "delete": {
         "summary": "Remove Data Source",
         "operationId": "remove_data_source_api_v1_data_sources__source_id__delete",
@@ -4659,6 +4740,27 @@
           "created_at"
         ],
         "title": "DataSourceSummary"
+      },
+      "DataSourceUpdate": {
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "resume",
+              "cover_letter",
+              "document",
+              "dataset",
+              "note"
+            ],
+            "title": "Kind"
+          }
+        },
+        "type": "object",
+        "required": [
+          "kind"
+        ],
+        "title": "DataSourceUpdate",
+        "description": "What a document is. Resumes and cover letters can be attached to upload fields by the extension."
       },
       "DocumentJob": {
         "properties": {

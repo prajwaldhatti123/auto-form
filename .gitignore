@@ -43,3 +43,6 @@ test-results/
 
 # Local app data (SQLite DB + uploads)
 app/data/
+
+# Shared copy built by share.sh
+.share/

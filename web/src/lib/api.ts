@@ -67,6 +67,9 @@ export type DocumentJob = {
   error: string | null;
 };
 
+/** What a document is. Resumes and cover letters can be attached to job applications by the extension. */
+export type DocumentKind = 'resume' | 'cover_letter' | 'document' | 'dataset' | 'note';
+
 export type DataSource = {
   job?: DocumentJob | null;
   id: string;
@@ -364,6 +367,8 @@ export const api = {
     }
     return request<DataSourceDetail>('/api/v1/data-sources', { method: 'POST', body: form });
   },
+  setDataSourceKind: (id: string, kind: DocumentKind) =>
+    send<DataSourceDetail>('PATCH', `/api/v1/data-sources/${encodeURIComponent(id)}`, { kind }),
   deleteDataSource: (id: string) =>
     request<void>(`/api/v1/data-sources/${encodeURIComponent(id)}`, { method: 'DELETE' }),
   readAgain: (id: string) =>

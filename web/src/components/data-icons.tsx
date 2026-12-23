@@ -15,6 +15,8 @@ export function sourceKindMeta(kind: string): { label: string; icon: LucideIcon 
   switch (kind) {
     case 'resume':
       return { label: 'Resume', icon: FileText };
+    case 'cover_letter':
+      return { label: 'Cover letter', icon: FileText };
     case 'document':
       return { label: 'Document', icon: File };
     case 'dataset':

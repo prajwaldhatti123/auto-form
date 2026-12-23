@@ -3,17 +3,22 @@ import { browser } from 'wxt/browser';
 
 import { apiFetch, errorDetail, getConnection, type Connection } from '../../lib/api';
 import {
+  BUILD_ID,
   CATEGORY_STORAGE_KEY,
   DEFAULT_SERVER_URL,
   FILL_CONTEXT_STORAGE_KEY,
   LAST_RESULT_STORAGE_KEY,
   SERVER_URL_STORAGE_KEY,
   TOKEN_STORAGE_KEY,
+  UPLOAD_CHOICES_STORAGE_KEY,
   WORKSPACE_STORAGE_KEY,
 } from '../../lib/constants';
 import type {
   Account,
+  AttachResult,
   CategorySummary,
+  ChosenFile,
+  DataSourceSummary,
   FieldFillResult,
   FillSuggestion,
   LastResult,
@@ -32,6 +37,118 @@ const AI_STATUS_TEXT: Record<string, string> = {
   unavailable: 'AI was not available, so only plain matches were filled.',
   off: 'AI is off. Add a Sarvam key in the app to fill harder questions.',
 };
+
+/** Document ids chosen for a site. "" means "don't attach". */
+interface FileChoice {
+  resume?: string;
+  coverLetter?: string;
+}
+type FileChoices = Record<string, FileChoice>;
+const LAST_CHOICE = '_last';
+
+/** The saved choice if that document still exists, else the newest one. */
+function pickDocument(saved: string | undefined, items: DataSourceSummary[]): string {
+  if (saved === '') {
+    return '';
+  }
+  if (saved && items.some((item) => item.id === saved)) {
+    return saved;
+  }
+  return items[0]?.id ?? '';
+}
+
+function toChosen(items: DataSourceSummary[], id: string): ChosenFile | null {
+  const item = items.find((candidate) => candidate.id === id);
+  return item
+    ? { id: item.id, name: item.name, filename: item.original_filename, contentType: item.content_type ?? null }
+    : null;
+}
+
+function hostOf(url: string | null): string {
+  if (!url || !/^https?:/i.test(url)) {
+    return '';
+  }
+  try {
+    return new URL(url).hostname;
+  } catch {
+    return '';
+  }
+}
+
+const UPLOAD_TAGS: Record<AttachResult['status'], { text: string; tone: string }> = {
+  attached: { text: 'attached', tone: 'filled' },
+  kept: { text: 'kept yours', tone: 'muted' },
+  needs: { text: 'needs you', tone: 'needs' },
+  failed: { text: 'failed', tone: 'failed' },
+};
+
+interface UpdateInfo {
+  build: string;
+  installCommand: string;
+}
+
+/** Shared copies (built by share.sh) say when a newer build is on the server. */
+function UpdateNotice({ serverUrl }: { serverUrl: string }) {
+  const [update, setUpdate] = useState<UpdateInfo | null>(null);
+  const [copied, setCopied] = useState(false);
+
+  useEffect(() => {
+    if (BUILD_ID === 'dev') {
+      return;
+    }
+    let cancelled = false;
+    fetch(`${serverUrl}/extension-version.json`, { cache: 'no-store', credentials: 'omit' })
+      .then(async (response) => (response.ok ? ((await response.json()) as Partial<UpdateInfo>) : null))
+      .then((info) => {
+        if (!cancelled && info?.build && info.installCommand && info.build !== BUILD_ID) {
+          setUpdate({ build: info.build, installCommand: info.installCommand });
+        }
+      })
+      .catch(() => {
+        // No shared copy at this address, or the app is not reachable.
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [serverUrl]);
+
+  if (!update) {
+    return null;
+  }
+
+  async function copy() {
+    try {
+      await navigator.clipboard.writeText(update!.installCommand);
+      setCopied(true);
+      window.setTimeout(() => setCopied(false), 2000);
+    } catch {
+      setCopied(false);
+    }
+  }
+
+  return (
+    <section className="card update" role="status" aria-labelledby="update-title">
+      <strong id="update-title">A new version of Auto Form is ready</strong>
+      <ol className="update-steps">
+        <li>
+          Open Terminal, paste this and press Return:
+          <div className="command">
+            <code>{update.installCommand}</code>
+            <button type="button" className="secondary" onClick={() => void copy()}>
+              {copied ? 'Copied' : 'Copy'}
+            </button>
+          </div>
+        </li>
+        <li>
+          Then reload the extension:
+          <button type="button" className="secondary reload" onClick={() => browser.runtime.reload()}>
+            Reload extension
+          </button>
+        </li>
+      </ol>
+    </section>
+  );
+}
 
 /** What the popup shows for one field: a short tag and its style. */
 function fieldTag(
@@ -83,6 +200,11 @@ function App() {
   const [context, setContext] = useState('');
   const [restoredAt, setRestoredAt] = useState<number | null>(null);
   const [tabUrl, setTabUrl] = useState<string | null>(null);
+  const [documents, setDocuments] = useState<DataSourceSummary[]>([]);
+  const [documentsLoading, setDocumentsLoading] = useState(true);
+  const [documentsError, setDocumentsError] = useState<string | null>(null);
+  const [fileChoices, setFileChoices] = useState<FileChoices>({});
+  const [choicesLoaded, setChoicesLoaded] = useState(false);
 
   function showLast(last: LastResult) {
     if (last.running || !last.result) {
@@ -116,7 +238,12 @@ function App() {
   const workspaceId = connection?.workspaceId ?? null;
 
   useEffect(() => {
-    void browser.storage.local.get([CATEGORY_STORAGE_KEY, FILL_CONTEXT_STORAGE_KEY]).then((stored) => {
+    void browser.storage.local.get([CATEGORY_STORAGE_KEY, FILL_CONTEXT_STORAGE_KEY, UPLOAD_CHOICES_STORAGE_KEY]).then((stored) => {
+      const choices: unknown = stored[UPLOAD_CHOICES_STORAGE_KEY];
+      if (choices && typeof choices === 'object') {
+        setFileChoices(choices as FileChoices);
+      }
+      setChoicesLoaded(true);
       const category: unknown = stored[CATEGORY_STORAGE_KEY];
       if (typeof category === 'string') {
         setCategoryId(category);
@@ -224,6 +351,59 @@ function App() {
     };
   }, [connection, account, workspaceId]);
 
+  // Resumes and cover letters from the Brain, for the "Files to attach" picker.
+  useEffect(() => {
+    if (!connection || !account || !workspaceId) {
+      return;
+    }
+    let cancelled = false;
+    setDocumentsLoading(true);
+    setDocumentsError(null);
+    apiFetch(connection, '/api/v1/data-sources')
+      .then(async (response) => {
+        if (!response.ok) {
+          throw new Error(`HTTP ${response.status}`);
+        }
+        return (await response.json()) as { items: DataSourceSummary[] };
+      })
+      .then((data) => {
+        if (!cancelled) {
+          setDocuments(data.items.filter((item) => item.kind === 'resume' || item.kind === 'cover_letter'));
+        }
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setDocuments([]);
+          setDocumentsError('Could not load your resumes from the app.');
+        }
+      })
+      .finally(() => {
+        if (!cancelled) {
+          setDocumentsLoading(false);
+        }
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [connection, account, workspaceId]);
+
+  const host = hostOf(tabUrl);
+  const resumes = documents.filter((item) => item.kind === 'resume');
+  const coverLetters = documents.filter((item) => item.kind === 'cover_letter');
+  const savedChoice = fileChoices[host] ?? fileChoices[LAST_CHOICE] ?? {};
+  const resumeId = pickDocument(savedChoice.resume, resumes);
+  const coverLetterId = pickDocument(savedChoice.coverLetter, coverLetters);
+
+  function chooseFile(which: keyof FileChoice, id: string) {
+    const next: FileChoice = { resume: resumeId, coverLetter: coverLetterId, [which]: id };
+    const choices: FileChoices = { ...fileChoices, [LAST_CHOICE]: next };
+    if (host) {
+      choices[host] = next;
+    }
+    setFileChoices(choices);
+    void browser.storage.local.set({ [UPLOAD_CHOICES_STORAGE_KEY]: choices });
+  }
+
   async function saveConnection(next: Connection) {
     await browser.storage.local.set({
       [SERVER_URL_STORAGE_KEY]: next.serverUrl,
@@ -315,6 +495,10 @@ function App() {
         type: 'AUTO_FORM_SCAN_AND_FILL',
         categoryId: categoryId || null,
         context,
+        files: {
+          resume: toChosen(resumes, resumeId),
+          coverLetter: toChosen(coverLetters, coverLetterId),
+        },
       })) as ScanAndFillResult | undefined;
 
       if (!response) {
@@ -341,6 +525,14 @@ function App() {
   const aiMessage = result?.ok ? result.response.aiMessage : null;
   const company = result?.ok ? result.response.company : null;
   const role = result?.ok ? result.response.role : null;
+  const uploads = scan?.uploads ?? [];
+  const attachById = new Map((result?.ok ? (result.attach ?? []) : []).map((item) => [item.id, item]));
+  const attachedCount = uploads.filter((upload) => attachById.get(upload.id)?.status === 'attached').length;
+  const uploadNeeds = uploads.filter((upload) => {
+    const status = attachById.get(upload.id)?.status;
+    return status === 'needs' || status === 'failed';
+  }).length;
+  const brainDocumentsUrl = `${savedUrl}/brain?tab=documents`;
 
   if (!connection || (token && !account && !loginError)) {
     return (
@@ -360,6 +552,7 @@ function App() {
             <p className="subtitle">Log in with your Auto Form account.</p>
           </div>
         </header>
+        <UpdateNotice serverUrl={savedUrl} />
         <form className="card" onSubmit={(event) => void login(event)}>
           <label htmlFor="server-url">App URL</label>
           <input
@@ -430,6 +623,7 @@ function App() {
         </div>
         <span className={`status-dot ${status}`} aria-hidden="true" />
       </header>
+      <UpdateNotice serverUrl={savedUrl} />
 
       <section className="card">
         <div className="account">
@@ -490,6 +684,63 @@ function App() {
           <p className="hint">No categories yet. Create one in your Auto Form app.</p>
         ) : (
           <p className="hint">Category fields match before common profile fields.</p>
+        )}
+      </section>
+
+      <section className="card" aria-labelledby="files-title">
+        <span id="files-title" className="card-title">
+          Files to attach
+        </span>
+        {documentsLoading || !choicesLoaded ? (
+          <p className="hint">Loading your resumes…</p>
+        ) : documentsError ? (
+          <p className="hint">{documentsError} Upload fields will be left for you.</p>
+        ) : resumes.length === 0 && coverLetters.length === 0 ? (
+          <p className="hint">
+            No resumes yet. In the app, open{' '}
+            <a href={brainDocumentsUrl} target="_blank" rel="noreferrer">
+              Brain, Documents
+            </a>{' '}
+            and set a document's type to Resume.
+          </p>
+        ) : (
+          <>
+            <label htmlFor="resume-file">Resume</label>
+            <select
+              id="resume-file"
+              value={resumeId}
+              onChange={(event) => chooseFile('resume', event.target.value)}
+              disabled={status === 'working'}
+            >
+              {resumes.map((item) => (
+                <option key={item.id} value={item.id}>
+                  {item.name}
+                </option>
+              ))}
+              <option value="">Don't attach a resume</option>
+            </select>
+            {coverLetters.length > 0 && (
+              <>
+                <label htmlFor="cover-letter-file">Cover letter</label>
+                <select
+                  id="cover-letter-file"
+                  value={coverLetterId}
+                  onChange={(event) => chooseFile('coverLetter', event.target.value)}
+                  disabled={status === 'working'}
+                >
+                  {coverLetters.map((item) => (
+                    <option key={item.id} value={item.id}>
+                      {item.name}
+                    </option>
+                  ))}
+                  <option value="">Don't attach a cover letter</option>
+                </select>
+              </>
+            )}
+            <p className="hint">
+              {host ? `Remembered for ${host}. ` : ''}The file goes only to this page, never to the AI.
+            </p>
+          </>
         )}
       </section>
 
@@ -555,13 +806,13 @@ function App() {
         <section className="results">
           <div className="summary">
             <span>
-              <strong>{scan.fields.length}</strong> fields
+              <strong>{scan.fields.length + uploads.length}</strong> fields
             </span>
             <span>
-              <strong>{apply.filled}</strong> filled
+              <strong>{apply.filled + attachedCount}</strong> filled
             </span>
             <span>
-              <strong>{needsYou.length}</strong> need you
+              <strong>{needsYou.length + uploadNeeds}</strong> need you
             </span>
           </div>
 
@@ -580,7 +831,7 @@ function App() {
             <p className="hint">Last fill on this page, {new Date(restoredAt).toLocaleTimeString()}.</p>
           )}
 
-          {scan.fields.length === 0 ? (
+          {scan.fields.length === 0 && uploads.length === 0 ? (
             <p className="empty">No supported fields found on this page.</p>
           ) : (
             <ul className="field-list">
@@ -601,6 +852,26 @@ function App() {
                     </div>
                     {suggested && <span className="field-value" title={suggested.value}>{suggested.value}</span>}
                     {reason && <span className="field-reason">{reason}</span>}
+                  </li>
+                );
+              })}
+              {uploads.map((upload) => {
+                const attached = attachById.get(upload.id);
+                const tag = UPLOAD_TAGS[attached?.status ?? 'needs'];
+                return (
+                  <li key={upload.id}>
+                    <div className="field-head">
+                      <span className="field-label" title={upload.label}>
+                        {upload.label}
+                      </span>
+                      <span className={`pill ${tag.tone}`}>{tag.text}</span>
+                    </div>
+                    {attached?.status === 'attached' && attached.fileName && (
+                      <span className="field-value" title={attached.fileName}>
+                        {attached.fileName}
+                      </span>
+                    )}
+                    {attached?.message && <span className="field-reason">{attached.message}</span>}
                   </li>
                 );
               })}

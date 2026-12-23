@@ -3,13 +3,17 @@ import { browser } from 'wxt/browser';
 import type {
   AnswersRequest,
   ApplyResult,
+  AttachFile,
+  AttachResult,
   FieldDescriptor,
   FieldFillResult,
   FillSuggestion,
   NeedsYou,
   RuntimeMessage,
   ScanResult,
+  UploadField,
 } from '../lib/contracts';
+import { bytesFromBase64, uploadPurpose } from '../lib/uploads';
 
 // Custom dropdowns (Greenhouse, Ashby, Workday...) are a typing box or a button with a list
 // that only appears when opened; they are read and filled by opening them.
@@ -49,6 +53,9 @@ let entries = new Map<string, Entry>();
 let scannedValues = new Map<string, string | null>();
 let nextFieldNumber = 0;
 let tracked = new Map<Element, Tracked>();
+// File upload fields from the last scan, by id ("up-0"...).
+let uploadEntries = new Map<string, HTMLInputElement>();
+const MAX_UPLOADS = 20;
 const PLACEHOLDER_OPTION = /^(|-+.*|select\b.*|choose\b.*|pick\b.*|please\b.*|none selected)$/i;
 let lastMeta: { company: string | null; role: string | null } = { company: null, role: null };
 
@@ -538,7 +545,134 @@ async function scanFields(): Promise<ScanResult> {
     title: document.title,
     pageHeading: cleanText(heading?.textContent) ?? null,
     fields: descriptors,
+    uploads: scanUploads(),
   };
+}
+
+/**
+ * Upload inputs are usually hidden behind a styled "Attach" button or drop zone, so one
+ * counts when it or a close parent is visible.
+ */
+function uploadVisibleArea(input: HTMLInputElement): HTMLElement | null {
+  if (input.disabled) {
+    return null;
+  }
+  if (isVisible(input)) {
+    return input;
+  }
+  const label = Array.from(input.labels ?? []).find((item) => isVisible(item));
+  if (label) {
+    return label;
+  }
+  let parent = input.parentElement;
+  for (let depth = 0; parent && depth < 3; depth += 1) {
+    if (isVisible(parent)) {
+      return parent;
+    }
+    parent = parent.parentElement;
+  }
+  return null;
+}
+
+/** The nearest text around an upload field, such as its section title. */
+function uploadSurroundings(input: HTMLInputElement): string | null {
+  let parent = input.parentElement;
+  for (let depth = 0; parent && depth < 4; depth += 1) {
+    const text = textWithoutControls(parent);
+    if (text) {
+      return text.slice(0, 200);
+    }
+    parent = parent.parentElement;
+  }
+  return null;
+}
+
+function scanUploads(): UploadField[] {
+  uploadEntries = new Map();
+  const uploads: UploadField[] = [];
+  for (const input of Array.from(document.querySelectorAll<HTMLInputElement>('input[type="file"]'))) {
+    if (uploads.length >= MAX_UPLOADS) {
+      break;
+    }
+    if (!uploadVisibleArea(input)) {
+      continue;
+    }
+    const id = `up-${uploads.length}`;
+    const own = [
+      getLabel(input),
+      cleanText(input.getAttribute('aria-label')),
+      input.name,
+      input.id,
+      input.getAttribute('data-automation-id'),
+    ].filter((part): part is string => Boolean(part));
+    const around = uploadSurroundings(input);
+    uploadEntries.set(id, input);
+    uploads.push({
+      id,
+      label: getLabel(input) ?? cleanText(input.getAttribute('aria-label')) ?? around?.slice(0, 80) ?? 'File upload',
+      purpose: uploadPurpose(own, around),
+      accept: input.getAttribute('accept'),
+      hasFile: Boolean(input.files?.length),
+    });
+  }
+  return uploads;
+}
+
+function attachOne(input: HTMLInputElement, file: AttachFile): AttachResult['status'] {
+  try {
+    const bytes = bytesFromBase64(file.base64);
+    const blob = new File([bytes as BlobPart], file.filename, {
+      type: file.contentType || 'application/octet-stream',
+      lastModified: Date.now(),
+    });
+    const transfer = new DataTransfer();
+    transfer.items.add(blob);
+    input.files = transfer.files;
+    // Sites (and React, and drop zone libraries) pick the file up from these events.
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+    input.dispatchEvent(new Event('change', { bubbles: true }));
+    return input.files?.length ? 'attached' : 'failed';
+  } catch {
+    return 'failed';
+  }
+}
+
+function attachFiles(files: AttachFile[], needs: string[]): AttachResult[] {
+  const results: AttachResult[] = [];
+  for (const file of files) {
+    const input = uploadEntries.get(file.id);
+    if (!input || !input.isConnected) {
+      results.push({ id: file.id, status: 'failed', message: 'The upload field is no longer on the page.' });
+      continue;
+    }
+    const status = attachOne(input, file);
+    results.push({
+      id: file.id,
+      status,
+      fileName: file.filename,
+      message: status === 'failed' ? 'This site did not accept the file. Attach it yourself.' : undefined,
+    });
+  }
+  for (const id of needs) {
+    const input = uploadEntries.get(id);
+    const area = input ? uploadVisibleArea(input) : null;
+    if (area && area !== input) {
+      area.style.outline = MARK_STYLES.needs;
+      area.style.outlineOffset = '2px';
+      input?.addEventListener(
+        'change',
+        () => {
+          area.style.outline = '';
+          area.style.outlineOffset = '';
+        },
+        { once: true },
+      );
+    } else if (input) {
+      input.style.outline = MARK_STYLES.needs;
+      input.style.outlineOffset = '2px';
+    }
+  }
+  return results;
 }
 
 function setNativeValue(el: HTMLInputElement | HTMLTextAreaElement, value: string): void {
@@ -814,6 +948,10 @@ export default defineContentScript({
       if (message?.type === 'AUTO_FORM_SCAN') {
         void scanFields().then(sendResponse);
         return true;
+      }
+      if (message?.type === 'AUTO_FORM_ATTACH') {
+        sendResponse(attachFiles(message.files, message.needs));
+        return false;
       }
       if (message?.type === 'AUTO_FORM_APPLY') {
         void applyFills(message.fills, message.needsYou ?? [], message.meta ?? { company: null, role: null }).then(

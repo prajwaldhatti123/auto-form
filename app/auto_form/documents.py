@@ -30,6 +30,8 @@ def accepted_extensions_label() -> str:
 
 def classify_kind(filename: str, extension: str) -> str:
     stem = re.sub(r"[^a-z0-9]+", " ", PurePath(filename).stem.lower()).strip()
+    if re.search(r"\b(cover ?letter|motivation letter)\b", stem):
+        return "cover_letter"
     if re.search(r"\b(resume|curriculum vitae|cv)\b", stem):
         return "resume"
     if extension in {".pdf", ".docx"}:

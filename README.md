@@ -196,6 +196,20 @@ In Chromium:
 
 Chrome blocks extensions on browser pages, PDF viewers, the Chrome Web Store, and some embedded frames; open the actual form page in its own tab. Off-site "Apply" links that open a company's application site are regular pages and work there.
 
+### Resumes and cover letters
+
+Upload your resumes and cover letters in **Brain, Documents**. Files named like "resume", "CV" or "cover letter" get that type automatically; change any document's type with the picker on its row. The extension popup has **Files to attach**: pick which resume (and cover letter) to use. The choice is remembered per site. On **Scan & fill**, upload fields labelled resume/CV or cover letter get that file attached; other upload fields (transcripts, ID proof…), fields that only take another file type, and sites that refuse the attached file are listed under *needs you*. The file goes only to the page you are filling, never to the AI.
+
+### Share on your wifi
+
+With `./dev.sh` running, run:
+
+```bash
+./share.sh
+```
+
+It rebuilds the web app and the extension from the current code and serves them at `http://<your wifi address>:8080` (set `SHARE_HOST` or `SHARE_PORT` to change them). Send people `http://<address>:8080/install.html`: it has a one-line Terminal command that installs the extension into `~/auto-form-extension`, and the one-time Chrome steps. Run `./share.sh` again after any change; it replaces the previous copy. Their popup then says a new version is ready, with the same command and a **Reload extension** button. Each person logs in with their own account and has their own Brain; AI filling uses the server's Sarvam key for everyone. Built files live in `.share/` (git-ignored).
+
 ## Run pieces manually
 
 Backend:
@@ -420,7 +434,7 @@ See [`docs/data-model.md`](docs/data-model.md) for field types, category matchin
 - Facts found in documents start as *To check*, and are used for filling straight away; the AI is told which facts are not checked yet and prefers confirmed ones. Reject wrong facts, and read what was filled, especially written answers, before submitting.
 - With a key set, field labels, pasted context and non-sensitive brain data are sent to Sarvam (see **AI form filling** above). Detection of sensitive values is pattern-based; mark anything else private as sensitive yourself.
 - Field types are metadata returned in API and fill responses; values are still stored as strings and type format validation is not enforced yet.
-- Visible text-like inputs, textareas, selects, radio groups, checkboxes and custom dropdowns (a typing box or button with an ARIA list of options) are scanned. File inputs, iframes and shadow DOM fields are not supported yet. A custom dropdown whose options only load as you type is filled only when one option matches the value.
+- Visible text-like inputs, textareas, selects, radio groups, checkboxes and custom dropdowns (a typing box or button with an ARIA list of options) are scanned. File inputs get your chosen resume or cover letter (see **Resumes and cover letters**); iframes and shadow DOM fields are not supported yet. A custom dropdown whose options only load as you type is filled only when one option matches the value.
 - Without a key, matching is category-field labels first (when a category is selected), then your profile, then facts (confirmed first), then answers you typed for the very same question on an earlier form. Unmatched fields are left untouched.
 - Extension site access (`host_permissions: <all_urls>`) lets the content script scan/fill forms on any `http://`/`https://` page and inject on demand into tabs opened before the extension was loaded or reloaded. The extension code only sends scanned field metadata to the configured app URL (defaults to `http://127.0.0.1:8000`; change it in the popup or in `extension/wxt.config.ts`).
 - Browser-restricted pages (`chrome://`, the Chrome Web Store, PDF viewers, and some embedded frames) cannot be filled; the popup reports the restriction instead of injecting.

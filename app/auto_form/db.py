@@ -1205,6 +1205,17 @@ def create_data_source(
     return source
 
 
+def set_data_source_kind(scope: Scope, source_id: str, kind: str) -> dict[str, Any] | None:
+    with _connect() as conn:
+        updated = conn.execute(
+            "UPDATE data_sources SET kind = ?, updated_at = ? WHERE id = ? AND workspace_id = ?",
+            (kind, now_iso(), source_id, scope.workspace_id),
+        ).rowcount
+    if not updated:
+        return None
+    return get_data_source(scope, source_id)
+
+
 def delete_data_source(scope: Scope, source_id: str) -> dict[str, Any] | None:
     with _connect() as conn:
         row = conn.execute(

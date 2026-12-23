@@ -4,6 +4,14 @@ All notable changes to Auto Form are documented in this file.
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and this project adheres to [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Added
+
+- **Resumes and cover letters are attached to upload fields.** Documents have a type you can change in Brain, Documents (new type: Cover letter; files named like "cover letter" get it automatically). The popup has **Files to attach** with a resume and cover letter picker, remembered per site. Upload fields asking for a resume/CV or cover letter get the chosen file; other uploads, fields that take another file type and sites that refuse the file are listed under *needs you*. Files go only to the page, never to the AI.
+- `PATCH /api/v1/data-sources/{id}` changes a document's type.
+- **`./share.sh`** rebuilds and serves the app and extension to your wifi in one command, with an install page and a one-line install/update command. Shared extensions show **A new version of Auto Form is ready** in the popup, with a **Reload extension** button.
+
 ## [0.3.0] - 2026-12-22
 
 ### Added

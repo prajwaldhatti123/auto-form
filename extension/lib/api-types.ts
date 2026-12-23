@@ -587,7 +587,8 @@ export interface paths {
         delete: operations["remove_data_source_api_v1_data_sources__source_id__delete"];
         options?: never;
         head?: never;
-        patch?: never;
+        /** Change Data Source */
+        patch: operations["change_data_source_api_v1_data_sources__source_id__patch"];
         trace?: never;
     };
     "/api/v1/data-sources/{source_id}/read-again": {
@@ -1012,6 +1013,17 @@ export interface components {
             /** Created At */
             created_at: string;
             job?: components["schemas"]["DocumentJob"] | null;
+        };
+        /**
+         * DataSourceUpdate
+         * @description What a document is. Resumes and cover letters can be attached to upload fields by the extension.
+         */
+        DataSourceUpdate: {
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "resume" | "cover_letter" | "document" | "dataset" | "note";
         };
         /** DocumentJob */
         DocumentJob: {
@@ -3288,6 +3300,46 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    change_data_source_api_v1_data_sources__source_id__patch: {
+        parameters: {
+            query?: {
+                /** @description Alternative to X-Workspace-Id, for GET links only. */
+                workspace_id?: string | null;
+            };
+            header?: {
+                "x-workspace-id"?: string | null;
+            };
+            path: {
+                source_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DataSourceUpdate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DataSourceDetail"];
+                };
             };
             /** @description Validation Error */
             422: {

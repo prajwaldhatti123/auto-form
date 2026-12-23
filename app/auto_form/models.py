@@ -239,6 +239,15 @@ class DataSourceDetail(DataSourceSummary):
     linked_fields: list[str] = Field(default_factory=list)
 
 
+DocumentKind = Literal["resume", "cover_letter", "document", "dataset", "note"]
+
+
+class DataSourceUpdate(BaseModel):
+    """What a document is. Resumes and cover letters can be attached to upload fields by the extension."""
+
+    kind: DocumentKind
+
+
 class DataSourceListResponse(BaseModel):
     items: list[DataSourceSummary]
     total: int
